@@ -11,7 +11,7 @@ The live desk is in the personal project on [khantmh.app.n8n.cloud](https://khan
 | News Desk - Telegram and Facebook | Approve, reject, edit, or publish from Telegram | [Open](https://khantmh.app.n8n.cloud/workflow/uz4TFlgKKyQUxbve) |
 | News Desk - Photo Cleanup Authorization | Checks a one-time photo token | [Open](https://khantmh.app.n8n.cloud/workflow/RmiCnFJXSKuG85vk) |
 
-All four workflows are paused. Nothing is collected or sent until they are turned on again. The worker uses n8n gateway credits and `gpt-4o`, writes newsroom Burmese, and leaves English names, places, and organizations in English. When it is on, it sends up to three drafts every 15 minutes. When the article has a photo, that photo arrives just above the draft. Approve and Reject stay on the text. Facebook stays off until a Page is connected.
+All four workflows are paused. Nothing is collected or sent until they are turned on again. The worker uses n8n gateway credits and Gemini 2.5 Flash, writes newsroom Burmese, and leaves English names, places, and organizations in English. When it is on, it sends up to three drafts every 15 minutes. When the article has a photo, that photo arrives just above the draft. Approve and Reject stay on the text. Facebook stays off until a Page is connected.
 
 The queue is in n8n data tables in that same project:
 
