@@ -2,54 +2,62 @@
 
 A newsroom on n8n. It collects wires, writes a Burmese draft, and waits for a person in Telegram before anything is posted to Facebook.
 
-The desk has four workflows:
+The live desk is in the personal project on [khantmh.app.n8n.cloud](https://khantmh.app.n8n.cloud/).
 
-1. **Source Collector** reads the Sources tab every 30 minutes.
-2. **AI Worker** rewrites each new story into a Burmese headline, body, and Facebook caption.
-3. **Telegram and Facebook** is the editor. Approve, reject, publish, or reply to change the draft.
-4. **Photo Cleanup Authorization** checks a one-time token before a photo tool is allowed to edit a picture.
+| Workflow | What it does | Address |
+| --- | --- | --- |
+| News Desk - Source Collector | Every 30 minutes, stores unseen stories from the last 24 hours | [Open](https://khantmh.app.n8n.cloud/workflow/2V4JDhetQLVQFWCk) |
+| News Desk - AI Worker | Rewrites up to three new stories into Burmese. The schedule is every 15 minutes once it is turned on | [Open](https://khantmh.app.n8n.cloud/workflow/wlfUrL8FeM6kyhz4) |
+| News Desk - Telegram and Facebook | Approve, reject, edit, or publish from Telegram | [Open](https://khantmh.app.n8n.cloud/workflow/uz4TFlgKKyQUxbve) |
+| News Desk - Photo Cleanup Authorization | Checks a one-time photo token | [Open](https://khantmh.app.n8n.cloud/workflow/RmiCnFJXSKuG85vk) |
 
-The queue lives in the [News Desk spreadsheet](https://docs.google.com/spreadsheets/d/1dQVihM8BHMkWFqEW_oL__FVS2sH2JLl3h4ZEbzLZaUo/edit).
+The collector is turned on. The worker uses n8n gateway credits and `gpt-4o`. It is not on a schedule yet. Telegram and Facebook stay off until their credentials are connected.
+
+The queue is in n8n data tables in that same project:
+
+- News Desk Sources
+- News Desk Stories
+- News Desk Seen
+- News Desk Config
+- News Desk Photo Reservations
+
+The [News Desk spreadsheet](https://docs.google.com/spreadsheets/d/1dQVihM8BHMkWFqEW_oL__FVS2sH2JLl3h4ZEbzLZaUo/edit) is the earlier copy of the same source list. The running collector does not read it.
 
 ## What a story does
 
 `new` → `drafting` → `pending_review` → `approved` or `rejected` → `published`
 
-Publish is the only step that calls Facebook. A rejected story stays rejected. A Facebook error leaves the row unchanged and says so in Telegram.
+Publish is the only step that calls Facebook. A Facebook error does not mark the row published. It writes the reason in the story's `error` column and leaves the buttons on the Telegram message.
 
-## Import
+## Settings
 
-In n8n, use **Workflows → Import from file** for each file in `workflows/`:
+Edit **News Desk Config**:
 
-- `01-source-collector.json`
-- `02-ai-worker.json`
-- `03-telegram-and-facebook.json`
-- `04-photo-cleanup-authorization.json`
+| Key | What to put there |
+| --- | --- |
+| `telegramChatId` | The chat that should receive drafts. Send any message to the bot, then copy `message.chat.id`. |
+| `facebookPageId` | The Facebook Page id that should receive published posts. |
+| `lookbackHours` | How far back the collector looks. The workflow currently uses 24 hours. |
+| `maxPerFeed` | How many stories to keep from each wire. The workflow currently keeps 2. |
+| `maxDraftsPerRun` | How many stories the worker rewrites each run. |
+| `deskName` | The name used for the desk. |
 
-Create these credentials and choose them on the matching nodes:
+Connect these credentials on the nodes that already ask for them:
 
-| Credential in n8n | Used by | What to enter |
-| --- | --- | --- |
-| Google Sheets account | every Google Sheets node | The Google account that owns the News Desk sheet |
-| LLM Authorization (Header Auth) | Write Draft | Name `Authorization`, value `Bearer <api key>` |
-| News Desk bot (Telegram) | the worker and the publisher | Token from BotFather |
-| Facebook page token (Query Auth) | Post to Facebook | Parameter name `access_token`, value the Page token |
+| Credential | Nodes |
+| --- | --- |
+| Telegram Bot | Telegram trigger, Send To Desk, Answer Callback, Edit With Buttons, Edit Without Buttons |
+| Facebook Page | Post To Facebook |
 
-On the **Config** tab, fill in:
+OpenAI is already set to the workspace gateway credits on Write Draft.
 
-- `telegramChatId` — the chat that should receive drafts. Send any message to the bot after the publisher workflow is active, then copy `message.chat.id` from that execution.
-- `facebookPageId` — the Page id that should receive published posts.
-- `llmModel` and `llmBaseUrl` — already set to `gpt-4o-mini` and `https://api.openai.com/v1`. For Gemini, use model `gemini-2.0-flash` and base URL `https://generativelanguage.googleapis.com/v1beta/openai`, with a Gemini key in the same Header Auth credential.
-
-Times are Asia/Yangon. Activate the collector, the worker, and the publisher. Activate the photo workflow only when a photo tool will call it.
+Times are Asia/Yangon.
 
 ## Sources
 
 Enabled now: BBC World, BBC Asia, BBC Burmese, The Guardian, The New York Times, Al Jazeera, NPR, The Irrawaddy, Myanmar Now, DVB, France 24, DW, Sky News, and The Economist.
 
-ABC, CBS, NBC, Fox, Washington Post, CNBC, TIME, The Hill, and Vox are in the sheet with enabled set to FALSE. Change that cell to TRUE to turn one on. Add any other RSS URL as a new row.
-
-The collector keeps stories from the last 24 hours, at most 2 new ones per feed per pass, and skips URLs already in the Seen tab. The worker drafts 3 stories every 15 minutes.
+ABC, CBS, NBC, Fox, Washington Post, CNBC, TIME, The Hill, and Vox are in News Desk Sources with enabled turned off. Turn a row on to include it. Add any other RSS URL as a new row.
 
 ## Editing a draft
 
@@ -57,16 +65,16 @@ The Telegram message has Approve, Reject, and Publish. To rewrite it, reply to t
 
 ## Photo cleanup
 
-Add a row to **PhotoReservations**: `token`, `story_id`, `expires_at` as an ISO time, and `used` as FALSE.
+Add a row to **News Desk Photo Reservations**: `token`, `story_id`, `expires_at` as an ISO time, and `used` left off.
 
-Activate **News Desk - Photo Cleanup Authorization**, then POST to its production URL:
+Turn on **News Desk - Photo Cleanup Authorization**, then POST to its production URL:
 
 ```json
-{ "token": "the-token-from-the-sheet" }
+{ "token": "the-token-from-the-table" }
 ```
 
-A fresh token returns `{ "authorized": true, "story_id": "..." }` and the row is marked used. An unknown, expired, or used token returns 403.
+A fresh token returns `{ "ok": true, "story_id": "..." }` and the row is marked used. An unknown, expired, or used token returns 403.
 
-## Develop
+## Files in this repo
 
-`lib/news-desk.js` is the desk logic. `npm test` checks it, and `npm run build` writes the workflow files. Import the generated JSON. Editing a workflow inside n8n is fine; rerunning the build overwrites those files.
+`workflows/` holds an earlier Google Sheets version of the same four workflows. The live desk does not import those files. `lib/news-desk.js` is the logic those files were built from. `npm test` checks it, and `npm run build` rewrites the JSON.
