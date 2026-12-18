@@ -11,7 +11,7 @@ The live desk is in the personal project on [khantmh.app.n8n.cloud](https://khan
 | News Desk - Telegram and Facebook | Approve, reject, edit, or publish from Telegram | [Open](https://khantmh.app.n8n.cloud/workflow/uz4TFlgKKyQUxbve) |
 | News Desk - Photo Cleanup Authorization | Checks a one-time photo token | [Open](https://khantmh.app.n8n.cloud/workflow/RmiCnFJXSKuG85vk) |
 
-The collector and the worker are turned on. The worker uses n8n gateway credits and `gpt-4o`, writes newsroom Burmese, and leaves English names, places, and organizations in English. Every 15 minutes it sends up to three new drafts to the private Telegram chat. Approve and Reject work there. Publish waits until a Facebook page is connected.
+The collector and the worker are turned on. The worker uses n8n gateway credits and `gpt-4o`, writes newsroom Burmese, and leaves English names, places, and organizations in English. Every 15 minutes it sends up to three new drafts to the private Telegram chat. Approve and Reject work there. Facebook is paused, so Publish is not on new messages.
 
 The queue is in n8n data tables in that same project:
 
@@ -47,7 +47,7 @@ Connect these credentials on the nodes that already ask for them:
 | Credential | Nodes |
 | --- | --- |
 | Telegram Bot | Telegram trigger, Send To Desk, Answer Callback, Edit With Buttons, Edit Without Buttons |
-| Facebook Page | Post To Facebook |
+| Facebook Page | Not connected. Publishing stays off until this credential is added. |
 
 OpenAI is already set to the workspace gateway credits on Write Draft.
 
@@ -61,7 +61,7 @@ ABC, CBS, NBC, Fox, Washington Post, CNBC, TIME, The Hill, and Vox are in News D
 
 ## Editing a draft
 
-The Telegram message has Approve, Reject, and Publish. To rewrite it, reply to that message. Put the new headline on the first line, leave one blank line, then write the body. A reply that is only a body replaces the body and keeps the headline.
+The Telegram message has Approve and Reject. To rewrite it, reply to that message. Put the new headline on the first line, leave one blank line, then write the body. A reply that is only a body replaces the body and keeps the headline. Publish comes back when a Facebook page is connected.
 
 ## Photo cleanup
 
