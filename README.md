@@ -50,7 +50,7 @@ The [News Desk spreadsheet](https://docs.google.com/spreadsheets/d/1dQVihM8BHMkW
 
 `collected` → `new` → `drafting` → `pending_review` → `approved` or `rejected` → `published`
 
-The collector stores a story as `collected`. A clock moves the ones it chooses to `new` and starts the rewrite in the same run.
+The collector stores a readable story as `collected`, with the publisher's own link and the article text. A clock moves the ones it chooses to `new` and starts the rewrite in the same run. A Google News link that was never resolved is not chosen. The writer also skips a story that is still only a headline.
 
 Publish is the only step that calls Facebook. A Facebook error does not mark the row published. It writes the reason in the story's `error` column and leaves the buttons on the Telegram message.
 
@@ -84,7 +84,7 @@ Enabled for news: BBC World, Reuters, Associated Press, Agence France-Presse, CN
 
 Opinion feeds, used only at 20:00: New York Times Opinion, Wall Street Journal Opinion, Al Jazeera Opinion, and CNN Opinion.
 
-Reuters, AP, AFP, and CNN come through a Google News feed because those wires no longer publish a public RSS feed. Financial Times, The Wall Street Journal, and Bloomberg often return a headline and a short summary when the article page is closed.
+Reuters, AP, AFP, and CNN come through a Google News feed because those wires no longer publish a public RSS feed. The collector follows that link to the publisher's own article. A story is saved only when that page can be read. A headline, a closed page, or a paywall is skipped and not fetched again. The same event is checked against the stories already in the queue, so a restart does not bring it back.
 
 BBC Burmese, The Irrawaddy, Myanmar Now, and DVB stay off because the desk does not cover Myanmar. BBC Asia, NPR, Sky News, The Economist, ABC, CBS, NBC, Fox, Washington Post, TIME, The Hill, and Vox are also off. A Myanmar story from an enabled wire is still dropped.
 
