@@ -11,7 +11,7 @@ The live desk is in the personal project on [khantmh.app.n8n.cloud](https://khan
 | News Desk - Telegram and Facebook | Approve, reject, edit, or publish from Telegram | [Open](https://khantmh.app.n8n.cloud/workflow/uz4TFlgKKyQUxbve) |
 | News Desk - Photo Cleanup Authorization | Checks a one-time photo token | [Open](https://khantmh.app.n8n.cloud/workflow/RmiCnFJXSKuG85vk) |
 
-The collector is turned on. The worker uses n8n gateway credits and `gpt-4o`. It writes newsroom Burmese and leaves English names, places, and organizations in English. It is not on a schedule yet. Telegram and Facebook stay off until their credentials are connected.
+The collector and the worker are turned on. The worker uses n8n gateway credits and `gpt-4o`, writes newsroom Burmese, and leaves English names, places, and organizations in English. Every 15 minutes it sends up to three new drafts to the private Telegram chat. Approve and Reject work there. Publish waits until a Facebook page is connected.
 
 The queue is in n8n data tables in that same project:
 
