@@ -1,1 +1,111 @@
-# news_automation
+# News Desk
+
+A newsroom on n8n. It collects wires, writes a Burmese draft, and waits for a person in Telegram before anything is posted to Facebook.
+
+The live desk is in the personal project on [khantmh.app.n8n.cloud](https://khantmh.app.n8n.cloud/).
+
+| Workflow | What it does | Address |
+| --- | --- | --- |
+| News Desk - Source Collector | Every 30 minutes, stores unseen stories from the last 24 hours | [Open](https://khantmh.app.n8n.cloud/workflow/2V4JDhetQLVQFWCk) |
+| News Desk - Daily Slots | Chooses the breaking, politics, and opinion stories for each clock | [Open](https://khantmh.app.n8n.cloud/workflow/ujEjXbU3vKyXmfkg) |
+| News Desk - AI Worker | Rewrites the chosen stories into Burmese and sends them to Telegram | [Open](https://khantmh.app.n8n.cloud/workflow/wlfUrL8FeM6kyhz4) |
+| News Desk - Telegram and Facebook | Approve, reject, edit, or publish from Telegram | [Open](https://khantmh.app.n8n.cloud/workflow/uz4TFlgKKyQUxbve) |
+| News Desk - Photo Cleanup Authorization | Checks a one-time photo token | [Open](https://khantmh.app.n8n.cloud/workflow/RmiCnFJXSKuG85vk) |
+
+The workflows are paused. Nothing is collected or sent until they are turned on again. The worker uses n8n gateway credits and Gemini 2.5 Flash. It rewrites in the Hugo Verity Burmese voice. English names, places, and organizations stay in English. When the article has a photo, that photo arrives just above the draft. Approve, Reject, and Publish are on the text. Publish posts the draft to the Facebook Page once that Page credential and `facebookPageId` are saved.
+
+Myanmar news is never covered. That includes politics, the economy, and every other Myanmar story. BBC Burmese, The Irrawaddy, Myanmar Now, and DVB are turned off. If a Myanmar story still arrives on another wire, the collector drops it. If one reaches the writer, the draft is not sent. Approve and reply-edit refuse a Myanmar story that is already on the desk.
+
+## The three desks
+
+Times are Asia/Yangon. Each clock sends drafts to Telegram. Facebook posts only when someone taps Publish, and only after the Page is connected.
+
+| Time | Desk | Drafts |
+| --- | --- | --- |
+| 7:30 | Breaking | 3 |
+| 12:00 | Politics and conflict | up to 4 |
+| 14:00 | Breaking | 1 |
+| 18:30 | Breaking | 1 |
+| 20:00 | Opinion and editorial | up to 4, however many are new |
+
+A war or politics story can be both a breaking draft and a noon draft. The same event from two wires is kept once. If a clock finds fewer stories, it sends fewer. It does not fill the gap with an old one.
+
+Opinion comes only from CNN, The New York Times, Al Jazeera, and The Wall Street Journal. The noon round looks first for Ukraine and Russia, Gaza and Israel, Iran, and Trump, then fills the rest with other political news.
+
+International think-tank pages are the fourth desk. They are not built yet.
+
+Turn on the collector, the daily slots, the worker, and the Telegram desk together. Each clock starts the rewrite itself, so the Telegram drafts go out at that time. The worker's 15-minute run only catches a story a clock left behind.
+
+The queue is in n8n data tables in that same project:
+
+- News Desk Sources
+- News Desk Stories
+- News Desk Seen
+- News Desk Config
+- News Desk Photo Reservations
+
+The [News Desk spreadsheet](https://docs.google.com/spreadsheets/d/1dQVihM8BHMkWFqEW_oL__FVS2sH2JLl3h4ZEbzLZaUo/edit) is the earlier copy of the same source list. The running collector does not read it.
+
+## What a story does
+
+`collected` → `new` → `drafting` → `pending_review` → `approved` or `rejected` → `published`
+
+The collector stores a readable story as `collected`, with the publisher's own link and the article text. A clock moves the ones it chooses to `new` and starts the rewrite in the same run. A Google News link that was never resolved is not chosen. The writer also skips a story that is still only a headline.
+
+Publish is the only step that calls Facebook. A Facebook error does not mark the row published. It writes the reason in the story's `error` column and leaves the buttons on the Telegram message.
+
+## Settings
+
+Edit **News Desk Config**:
+
+| Key | What to put there |
+| --- | --- |
+| `telegramChatId` | The chat that should receive drafts. Send any message to the bot, then copy `message.chat.id`. |
+| `facebookPageId` | The Facebook Page id that should receive published posts. |
+| `lookbackHours` | How far back the collector looks. The workflow currently uses 24 hours. |
+| `maxPerFeed` | How many stories to keep from each wire. The workflow currently keeps 4. |
+| `maxDraftsPerRun` | How many stories the worker rewrites each run. It is 4, so one clock finishes in one run. |
+| `deskName` | The name used for the desk. |
+
+Connect these credentials on the nodes that already ask for them:
+
+| Credential | Nodes |
+| --- | --- |
+| Telegram Bot | Telegram trigger, Send To Desk, Answer Callback, Edit With Buttons, Edit Without Buttons |
+| Facebook Graph API | Post With Photo and Post Text. Not connected yet. Add it on those nodes, then put the Page id in `facebookPageId`. |
+
+Write Draft uses Gemini 2.5 Flash through the workspace gateway credits.
+
+Times are Asia/Yangon.
+
+## Sources
+
+Enabled for news: BBC World, Reuters, Associated Press, Agence France-Presse, CNN International, Al Jazeera, Bloomberg, The New York Times, The Guardian, Financial Times, The Wall Street Journal, DW, France 24, Euronews, and CNBC.
+
+Opinion feeds, used only at 20:00: New York Times Opinion, Wall Street Journal Opinion, Al Jazeera Opinion, and CNN Opinion.
+
+Reuters, AP, AFP, and CNN come through a Google News feed because those wires no longer publish a public RSS feed. The collector follows that link to the publisher's own article.
+
+A page that opens is stored with the article. BBC, Al Jazeera, DW, Euronews, CNBC, and Al Jazeera Opinion open directly. When the publisher page is closed, the collector reads the public article and keeps it only when the text matches the headline. That read works for The Guardian, CNN, Agence France-Presse, Bloomberg articles, and some New York Times stories. The New York Times, the Financial Times, and The Wall Street Journal also publish their own sentence in the feed, and that sentence is stored when the full page does not come back. A headline with nothing under it is skipped. Video pages, shopping pages, and paid brand pages are skipped. Reuters and the Associated Press still return only a headline, because their pages refuse an automatic open, so those items are not drafted. The writer does not search the web for the missing article. The same event is checked against the stories already in the queue, so a restart does not bring it back.
+
+BBC Burmese, The Irrawaddy, Myanmar Now, and DVB stay off because the desk does not cover Myanmar. BBC Asia, NPR, Sky News, The Economist, ABC, CBS, NBC, Fox, Washington Post, TIME, The Hill, and Vox are also off. A Myanmar story from an enabled wire is still dropped.
+
+## Editing a draft
+
+The Telegram message has Approve, Reject, and Publish. To rewrite it, reply to that message. Put the new headline on the first line, leave one blank line, then write the body. A reply that is only a body replaces the body and keeps the headline. Publish sends the draft to the Facebook Page. A missing Page leaves the story unposted.
+
+## Photo cleanup
+
+Add a row to **News Desk Photo Reservations**: `token`, `story_id`, `expires_at` as an ISO time, and `used` left off.
+
+Turn on **News Desk - Photo Cleanup Authorization**, then POST to its production URL:
+
+```json
+{ "token": "the-token-from-the-table" }
+```
+
+A fresh token returns `{ "ok": true, "story_id": "..." }` and the row is marked used. An unknown, expired, or used token returns 403.
+
+## Files in this repo
+
+`workflows/` holds an earlier Google Sheets version of the same four workflows. The live desk does not import those files. `lib/news-desk.js` is the logic those files were built from. `npm test` checks it, and `npm run build` rewrites the JSON.

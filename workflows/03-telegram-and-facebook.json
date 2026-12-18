@@ -1,0 +1,662 @@
+{
+  "name": "News Desk - Telegram and Facebook",
+  "nodes": [
+    {
+      "id": "53309124-c8a7-4efb-be6d-3133b418b385",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        360
+      ],
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "News Desk bot"
+        }
+      }
+    },
+    {
+      "id": "1c3b8326-5d02-444d-a6b7-e7c0c9c59b97",
+      "name": "How the desk actions work",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        40
+      ],
+      "parameters": {
+        "content": "## Telegram approval and Facebook\n\nActivate this workflow after the bot token is saved. Buttons update the story. Publish posts to the Facebook Page in Config.\n\nReply to a desk message to edit it. First line is the headline, then a blank line, then the body.\n\nFacebook credential is Query Auth. Parameter name: `access_token`. Value: the Page access token.",
+        "width": 460,
+        "height": 230,
+        "color": 5
+      }
+    },
+    {
+      "id": "d3466232-72b6-4216-b854-9923b878d3d8",
+      "name": "Interpret",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        360
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Shared desk logic. n8n Code nodes inline this file; tests require it.\n\nfunction canonical(raw) {\n  const input = String(raw || '').trim();\n  try {\n    const url = new URL(input);\n    url.hash = '';\n    for (const key of [\n      'utm_source',\n      'utm_medium',\n      'utm_campaign',\n      'utm_term',\n      'utm_content',\n      'utm_id',\n      'utm_name',\n      'fbclid',\n      'mc_cid',\n      'mc_eid',\n    ]) {\n      url.searchParams.delete(key);\n    }\n    if (url.pathname.length > 1 && url.pathname.endsWith('/')) {\n      url.pathname = url.pathname.slice(0, -1);\n    }\n    return url.toString();\n  } catch {\n    return input;\n  }\n}\n\nfunction storyId(url) {\n  const value = canonical(url);\n  let forward = 2166136261;\n  let backward = 2166136261;\n  for (let i = 0; i < value.length; i += 1) {\n    forward ^= value.charCodeAt(i);\n    forward = Math.imul(forward, 16777619);\n    backward ^= value.charCodeAt(value.length - 1 - i);\n    backward = Math.imul(backward, 16777619);\n  }\n  return (\n    (forward >>> 0).toString(16).padStart(8, '0') +\n    (backward >>> 0).toString(16).padStart(8, '0')\n  ).slice(0, 12);\n}\n\nfunction cleanText(value, limit) {\n  return String(value || '')\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;/g, ' ')\n    .replace(/&amp;/g, '&')\n    .replace(/&lt;/g, '<')\n    .replace(/&gt;/g, '>')\n    .replace(/&#39;|&apos;/g, \"'\")\n    .replace(/&quot;/g, '\"')\n    .replace(/\\s+/g, ' ')\n    .trim()\n    .slice(0, limit);\n}\n\nfunction selectFeedItems(items, options) {\n  const lookbackHours = Number(options.lookbackHours) || 24;\n  const maxPerFeed = Number(options.maxPerFeed) || 2;\n  const seen = new Set(options.seenIds || []);\n  const cutoff = Date.now() - lookbackHours * 60 * 60 * 1000;\n  const prepared = [];\n\n  for (const raw of items) {\n    const title = cleanText(raw.title, 300);\n    const link = canonical(raw.link || raw.guid || '');\n    if (!title || !link) continue;\n    const id = storyId(link);\n    if (seen.has(id)) continue;\n    seen.add(id);\n    const iso = raw.isoDate || raw.pubDate || raw.published || raw.date || '';\n    const publishedMs = Date.parse(iso);\n    if (!Number.isFinite(publishedMs)) continue;\n    if (publishedMs < cutoff || publishedMs > Date.now() + 5 * 60 * 1000) continue;\n    const enclosure = raw.enclosure && (raw.enclosure.url || raw.enclosure);\n    const image = typeof enclosure === 'string' ? enclosure : raw.image || '';\n    prepared.push({\n      id,\n      status: 'new',\n      source: options.sourceName || 'RSS',\n      language: options.language || '',\n      title,\n      url: link,\n      snippet: cleanText(raw.contentSnippet || raw.content || raw.description || raw.summary || '', 500),\n      published_at: new Date(publishedMs).toISOString(),\n      headline_my: '',\n      body_my: '',\n      facebook_my: '',\n      image_url: typeof image === 'string' ? image : '',\n      telegram_chat_id: '',\n      telegram_message_id: '',\n      error: '',\n      created_at: new Date().toISOString(),\n      updated_at: new Date().toISOString(),\n      publishedMs,\n    });\n  }\n\n  prepared.sort((a, b) => b.publishedMs - a.publishedMs);\n  return prepared.slice(0, maxPerFeed).map((row) => {\n    const copy = { ...row };\n    delete copy.publishedMs;\n    return copy;\n  });\n}\n\nfunction htmlToText(html) {\n  return cleanText(html, 6000);\n}\n\nfunction pickWork(rows, max, now, chatId) {\n  const limit = Number(max) || 3;\n  const current = now || Date.now();\n  const unsent = chatId\n    ? rows.filter(\n        (row) =>\n          row.status === 'pending_review' &&\n          row.headline_my &&\n          row.id &&\n          !String(row.telegram_message_id || '').trim(),\n      )\n    : [];\n  const fresh = rows.filter((row) => {\n    if (!row.id || !row.url || !row.title) return false;\n    if (row.status === 'new') return true;\n    if (row.status !== 'drafting') return false;\n    const updated = Date.parse(row.updated_at);\n    return Number.isFinite(updated) && current - updated > 30 * 60 * 1000;\n  });\n  fresh.sort((a, b) => String(a.published_at).localeCompare(String(b.published_at)));\n  const chosen = [];\n  for (const row of [...unsent, ...fresh]) {\n    if (chosen.length >= limit) break;\n    if (chosen.some((item) => item.id === row.id)) continue;\n    chosen.push({ ...row, resendOnly: row.status === 'pending_review' });\n  }\n  return chosen;\n}\n\nfunction configMap(rows) {\n  const config = {};\n  for (const row of rows) {\n    if (!row || !row.key || row.key === 'key') continue;\n    config[String(row.key)] = row.value == null ? '' : String(row.value);\n  }\n  return config;\n}\n\nfunction llmRequest(story, sourceText, config) {\n  return {\n    model: config.llmModel || 'gpt-4o-mini',\n    temperature: 0.2,\n    messages: [\n      {\n        role: 'system',\n        content: [\n          'You are the editor of a Myanmar-language news desk.',\n          'Rewrite the source into accurate Burmese news copy.',\n          'Use only facts that are in the source. Do not add quotes, numbers, names, places, causes, or background that the source does not state.',\n          'If the source is already Burmese, edit it for clarity instead of translating it into English.',\n          'Write a headline and a body of 2 to 4 short paragraphs.',\n          'Write a Facebook caption that starts with the headline, includes the first paragraph, names the source, and ends with the original URL.',\n          'Return JSON only, with keys headline, body, and facebook.',\n        ].join(' '),\n      },\n      {\n        role: 'user',\n        content: [\n          `Source: ${story.source}`,\n          `Language: ${story.language || 'unknown'}`,\n          `Title: ${story.title}`,\n          `URL: ${story.url}`,\n          '',\n          'Source text:',\n          sourceText || story.snippet || story.title,\n        ].join('\\n'),\n      },\n    ],\n  };\n}\n\nfunction parseDraft(content) {\n  const text = String(content || '').trim();\n  const start = text.indexOf('{');\n  const end = text.lastIndexOf('}');\n  if (start < 0 || end <= start) return null;\n  try {\n    const parsed = JSON.parse(text.slice(start, end + 1));\n    const headline = cleanText(parsed.headline, 240);\n    const body = String(parsed.body || '').replace(/\\r/g, '').trim();\n    const facebook = String(parsed.facebook || '').replace(/\\r/g, '').trim();\n    if (!headline || !body) return null;\n    return {\n      headline,\n      body: body.slice(0, 3500),\n      facebook: (facebook || `${headline}\\n\\n${body}`).slice(0, 4000),\n    };\n  } catch {\n    return null;\n  }\n}\n\nfunction draftMessage(story, deskName) {\n  return [\n    deskName || 'News Desk',\n    story.source,\n    '',\n    'Original',\n    story.title,\n    story.url,\n    '',\n    'Draft',\n    story.headline_my,\n    '',\n    story.body_my,\n    '',\n    'Approve, Reject, or Publish with the buttons.',\n    'To edit, reply to this message. Put the new headline on the first line, leave a blank line, then write the body.',\n  ]\n    .join('\\n')\n    .slice(0, 4000);\n}\n\nfunction interpretTelegram(update) {\n  const callback = update && update.callback_query;\n  if (callback) {\n    const [action, storyId] = String(callback.data || '').split(':');\n    const allowed = ['approve', 'reject', 'publish'];\n    if (!allowed.includes(action) || !storyId) return { kind: 'ignore' };\n    return {\n      kind: 'callback',\n      action,\n      storyId,\n      chatId: callback.message && callback.message.chat && callback.message.chat.id,\n      messageId: callback.message && callback.message.message_id,\n      queryId: callback.id,\n    };\n  }\n  const message = update && update.message;\n  if (message && message.reply_to_message && message.text && !message.text.startsWith('/')) {\n    return {\n      kind: 'edit',\n      chatId: message.chat && message.chat.id,\n      messageId: message.reply_to_message.message_id,\n      replyTo: message.reply_to_message.message_id,\n      text: message.text,\n    };\n  }\n  return { kind: 'ignore' };\n}\n\nfunction decide(update, story, pageId) {\n  const base = {\n    shouldPublish: false,\n    updateSheet: false,\n    keepButtons: false,\n    chatId: update.chatId,\n    messageId: update.messageId,\n    story: story || null,\n    patch: null,\n    fbMessage: '',\n    fbLink: '',\n    imageUrl: '',\n  };\n  if (!story) {\n    return { ...base, telegramText: 'That story is not in the desk sheet.' };\n  }\n  if (update.kind === 'edit') {\n    const text = String(update.text || '').trim();\n    const parts = text.split(/\\n\\s*\\n/);\n    let headline = story.headline_my || story.title;\n    let body = story.body_my || '';\n    if (parts.length >= 2) {\n      headline = cleanText(parts[0], 240);\n      body = parts.slice(1).join('\\n\\n').trim();\n    } else {\n      body = text;\n    }\n    const facebook = `${headline}\\n\\n${body}\\n\\n${story.source}\\n${story.url}`.slice(0, 4000);\n    return {\n      ...base,\n      updateSheet: true,\n      keepButtons: story.status !== 'published' && story.status !== 'rejected',\n      patch: {\n        id: story.id,\n        status: story.status,\n        headline_my: headline,\n        body_my: body.slice(0, 3500),\n        facebook_my: facebook,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Draft saved', '', headline, '', body, '', story.url].join('\\n').slice(0, 4000),\n    };\n  }\n  if (update.action === 'approve') {\n    if (story.status === 'rejected') {\n      return { ...base, telegramText: 'This story was rejected.' };\n    }\n    if (story.status === 'published') {\n      return { ...base, telegramText: 'Already published.' };\n    }\n    return {\n      ...base,\n      updateSheet: true,\n      keepButtons: true,\n      patch: {\n        id: story.id,\n        status: 'approved',\n        headline_my: story.headline_my,\n        body_my: story.body_my,\n        facebook_my: story.facebook_my,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Approved', '', story.headline_my || story.title, '', story.body_my, '', story.url]\n        .join('\\n')\n        .slice(0, 4000),\n    };\n  }\n  if (update.action === 'reject') {\n    return {\n      ...base,\n      updateSheet: true,\n      patch: {\n        id: story.id,\n        status: 'rejected',\n        headline_my: story.headline_my,\n        body_my: story.body_my,\n        facebook_my: story.facebook_my,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Rejected', '', story.headline_my || story.title].join('\\n').slice(0, 4000),\n    };\n  }\n  if (update.action === 'publish') {\n    if (!story.headline_my) {\n      return { ...base, telegramText: 'There is no Burmese draft to publish yet.' };\n    }\n    if (story.status === 'rejected') {\n      return { ...base, telegramText: 'Rejected stories are not published.' };\n    }\n    if (story.status === 'published') {\n      return { ...base, telegramText: 'Already published.' };\n    }\n    if (!pageId) {\n      return { ...base, telegramText: 'Add facebookPageId in the Config sheet before publishing.' };\n    }\n    return {\n      ...base,\n      shouldPublish: true,\n      updateSheet: true,\n      patch: {\n        id: story.id,\n        status: 'published',\n        headline_my: story.headline_my,\n        body_my: story.body_my,\n        facebook_my: story.facebook_my,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Published to Facebook', '', story.headline_my, '', story.url].join('\\n').slice(0, 4000),\n      fbMessage: story.facebook_my || `${story.headline_my}\\n\\n${story.body_my}\\n\\n${story.source}`,\n      fbLink: story.url,\n      imageUrl: story.image_url || '',\n    };\n  }\n  return { ...base, telegramText: 'Nothing to do.' };\n}\n\nfunction applyFacebookResult(decision, response) {\n  const error = response && (response.error?.message || response.error);\n  if (!error) return decision;\n  const message = typeof error === 'string' ? error : JSON.stringify(error);\n  return {\n    ...decision,\n    updateSheet: false,\n    keepButtons: true,\n    telegramText: `Facebook rejected the post. ${message}`.slice(0, 500),\n  };\n}\n\nfunction validateReservation(token, rows, now) {\n  const wanted = String(token || '').trim();\n  if (!wanted) return { authorized: false, reason: 'missing token' };\n  const row = (rows || []).find((item) => item && item.token === wanted);\n  if (!row) return { authorized: false, reason: 'unknown token' };\n  if (String(row.used).toLowerCase() === 'true') {\n    return { authorized: false, reason: 'already used', story_id: row.story_id || '' };\n  }\n  const expires = Date.parse(row.expires_at);\n  if (!Number.isFinite(expires) || expires < (now || Date.now())) {\n    return { authorized: false, reason: 'expired', story_id: row.story_id || '' };\n  }\n  return {\n    authorized: true,\n    reason: 'ok',\n    token: wanted,\n    story_id: row.story_id || '',\n    expires_at: row.expires_at,\n  };\n}\n\n\nconst update = interpretTelegram($input.first().json);\nif (update.kind === 'ignore') return [];\nreturn [{ json: update }];\n"
+      }
+    },
+    {
+      "id": "64497d46-fbdb-4b72-83ff-6da7ec8dba3c",
+      "name": "Is a button?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "d90dcf82-aa84-42d4-8da0-5dc8b8c313e5",
+              "leftValue": "={{ $json.kind }}",
+              "rightValue": "callback",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "2cf84943-71ab-487d-b8dd-bfa659f10e31",
+      "name": "Answer Button",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        760,
+        240
+      ],
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.queryId }}",
+        "additionalFields": {
+          "text": "Received"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "News Desk bot"
+        }
+      }
+    },
+    {
+      "id": "fb25725f-e0e3-41e9-bef0-61742046bffc",
+      "name": "Read Config",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1000,
+        360
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1dQVihM8BHMkWFqEW_oL__FVS2sH2JLl3h4ZEbzLZaUo"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Config"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "c3673400-c9ec-42b1-b6f9-67ad0635858b",
+      "name": "Read Stories",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1240,
+        360
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1dQVihM8BHMkWFqEW_oL__FVS2sH2JLl3h4ZEbzLZaUo"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Stories"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "dbef8a3e-b3fe-4787-9cbd-e61800a25d75",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        360
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Shared desk logic. n8n Code nodes inline this file; tests require it.\n\nfunction canonical(raw) {\n  const input = String(raw || '').trim();\n  try {\n    const url = new URL(input);\n    url.hash = '';\n    for (const key of [\n      'utm_source',\n      'utm_medium',\n      'utm_campaign',\n      'utm_term',\n      'utm_content',\n      'utm_id',\n      'utm_name',\n      'fbclid',\n      'mc_cid',\n      'mc_eid',\n    ]) {\n      url.searchParams.delete(key);\n    }\n    if (url.pathname.length > 1 && url.pathname.endsWith('/')) {\n      url.pathname = url.pathname.slice(0, -1);\n    }\n    return url.toString();\n  } catch {\n    return input;\n  }\n}\n\nfunction storyId(url) {\n  const value = canonical(url);\n  let forward = 2166136261;\n  let backward = 2166136261;\n  for (let i = 0; i < value.length; i += 1) {\n    forward ^= value.charCodeAt(i);\n    forward = Math.imul(forward, 16777619);\n    backward ^= value.charCodeAt(value.length - 1 - i);\n    backward = Math.imul(backward, 16777619);\n  }\n  return (\n    (forward >>> 0).toString(16).padStart(8, '0') +\n    (backward >>> 0).toString(16).padStart(8, '0')\n  ).slice(0, 12);\n}\n\nfunction cleanText(value, limit) {\n  return String(value || '')\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;/g, ' ')\n    .replace(/&amp;/g, '&')\n    .replace(/&lt;/g, '<')\n    .replace(/&gt;/g, '>')\n    .replace(/&#39;|&apos;/g, \"'\")\n    .replace(/&quot;/g, '\"')\n    .replace(/\\s+/g, ' ')\n    .trim()\n    .slice(0, limit);\n}\n\nfunction selectFeedItems(items, options) {\n  const lookbackHours = Number(options.lookbackHours) || 24;\n  const maxPerFeed = Number(options.maxPerFeed) || 2;\n  const seen = new Set(options.seenIds || []);\n  const cutoff = Date.now() - lookbackHours * 60 * 60 * 1000;\n  const prepared = [];\n\n  for (const raw of items) {\n    const title = cleanText(raw.title, 300);\n    const link = canonical(raw.link || raw.guid || '');\n    if (!title || !link) continue;\n    const id = storyId(link);\n    if (seen.has(id)) continue;\n    seen.add(id);\n    const iso = raw.isoDate || raw.pubDate || raw.published || raw.date || '';\n    const publishedMs = Date.parse(iso);\n    if (!Number.isFinite(publishedMs)) continue;\n    if (publishedMs < cutoff || publishedMs > Date.now() + 5 * 60 * 1000) continue;\n    const enclosure = raw.enclosure && (raw.enclosure.url || raw.enclosure);\n    const image = typeof enclosure === 'string' ? enclosure : raw.image || '';\n    prepared.push({\n      id,\n      status: 'new',\n      source: options.sourceName || 'RSS',\n      language: options.language || '',\n      title,\n      url: link,\n      snippet: cleanText(raw.contentSnippet || raw.content || raw.description || raw.summary || '', 500),\n      published_at: new Date(publishedMs).toISOString(),\n      headline_my: '',\n      body_my: '',\n      facebook_my: '',\n      image_url: typeof image === 'string' ? image : '',\n      telegram_chat_id: '',\n      telegram_message_id: '',\n      error: '',\n      created_at: new Date().toISOString(),\n      updated_at: new Date().toISOString(),\n      publishedMs,\n    });\n  }\n\n  prepared.sort((a, b) => b.publishedMs - a.publishedMs);\n  return prepared.slice(0, maxPerFeed).map((row) => {\n    const copy = { ...row };\n    delete copy.publishedMs;\n    return copy;\n  });\n}\n\nfunction htmlToText(html) {\n  return cleanText(html, 6000);\n}\n\nfunction pickWork(rows, max, now, chatId) {\n  const limit = Number(max) || 3;\n  const current = now || Date.now();\n  const unsent = chatId\n    ? rows.filter(\n        (row) =>\n          row.status === 'pending_review' &&\n          row.headline_my &&\n          row.id &&\n          !String(row.telegram_message_id || '').trim(),\n      )\n    : [];\n  const fresh = rows.filter((row) => {\n    if (!row.id || !row.url || !row.title) return false;\n    if (row.status === 'new') return true;\n    if (row.status !== 'drafting') return false;\n    const updated = Date.parse(row.updated_at);\n    return Number.isFinite(updated) && current - updated > 30 * 60 * 1000;\n  });\n  fresh.sort((a, b) => String(a.published_at).localeCompare(String(b.published_at)));\n  const chosen = [];\n  for (const row of [...unsent, ...fresh]) {\n    if (chosen.length >= limit) break;\n    if (chosen.some((item) => item.id === row.id)) continue;\n    chosen.push({ ...row, resendOnly: row.status === 'pending_review' });\n  }\n  return chosen;\n}\n\nfunction configMap(rows) {\n  const config = {};\n  for (const row of rows) {\n    if (!row || !row.key || row.key === 'key') continue;\n    config[String(row.key)] = row.value == null ? '' : String(row.value);\n  }\n  return config;\n}\n\nfunction llmRequest(story, sourceText, config) {\n  return {\n    model: config.llmModel || 'gpt-4o-mini',\n    temperature: 0.2,\n    messages: [\n      {\n        role: 'system',\n        content: [\n          'You are the editor of a Myanmar-language news desk.',\n          'Rewrite the source into accurate Burmese news copy.',\n          'Use only facts that are in the source. Do not add quotes, numbers, names, places, causes, or background that the source does not state.',\n          'If the source is already Burmese, edit it for clarity instead of translating it into English.',\n          'Write a headline and a body of 2 to 4 short paragraphs.',\n          'Write a Facebook caption that starts with the headline, includes the first paragraph, names the source, and ends with the original URL.',\n          'Return JSON only, with keys headline, body, and facebook.',\n        ].join(' '),\n      },\n      {\n        role: 'user',\n        content: [\n          `Source: ${story.source}`,\n          `Language: ${story.language || 'unknown'}`,\n          `Title: ${story.title}`,\n          `URL: ${story.url}`,\n          '',\n          'Source text:',\n          sourceText || story.snippet || story.title,\n        ].join('\\n'),\n      },\n    ],\n  };\n}\n\nfunction parseDraft(content) {\n  const text = String(content || '').trim();\n  const start = text.indexOf('{');\n  const end = text.lastIndexOf('}');\n  if (start < 0 || end <= start) return null;\n  try {\n    const parsed = JSON.parse(text.slice(start, end + 1));\n    const headline = cleanText(parsed.headline, 240);\n    const body = String(parsed.body || '').replace(/\\r/g, '').trim();\n    const facebook = String(parsed.facebook || '').replace(/\\r/g, '').trim();\n    if (!headline || !body) return null;\n    return {\n      headline,\n      body: body.slice(0, 3500),\n      facebook: (facebook || `${headline}\\n\\n${body}`).slice(0, 4000),\n    };\n  } catch {\n    return null;\n  }\n}\n\nfunction draftMessage(story, deskName) {\n  return [\n    deskName || 'News Desk',\n    story.source,\n    '',\n    'Original',\n    story.title,\n    story.url,\n    '',\n    'Draft',\n    story.headline_my,\n    '',\n    story.body_my,\n    '',\n    'Approve, Reject, or Publish with the buttons.',\n    'To edit, reply to this message. Put the new headline on the first line, leave a blank line, then write the body.',\n  ]\n    .join('\\n')\n    .slice(0, 4000);\n}\n\nfunction interpretTelegram(update) {\n  const callback = update && update.callback_query;\n  if (callback) {\n    const [action, storyId] = String(callback.data || '').split(':');\n    const allowed = ['approve', 'reject', 'publish'];\n    if (!allowed.includes(action) || !storyId) return { kind: 'ignore' };\n    return {\n      kind: 'callback',\n      action,\n      storyId,\n      chatId: callback.message && callback.message.chat && callback.message.chat.id,\n      messageId: callback.message && callback.message.message_id,\n      queryId: callback.id,\n    };\n  }\n  const message = update && update.message;\n  if (message && message.reply_to_message && message.text && !message.text.startsWith('/')) {\n    return {\n      kind: 'edit',\n      chatId: message.chat && message.chat.id,\n      messageId: message.reply_to_message.message_id,\n      replyTo: message.reply_to_message.message_id,\n      text: message.text,\n    };\n  }\n  return { kind: 'ignore' };\n}\n\nfunction decide(update, story, pageId) {\n  const base = {\n    shouldPublish: false,\n    updateSheet: false,\n    keepButtons: false,\n    chatId: update.chatId,\n    messageId: update.messageId,\n    story: story || null,\n    patch: null,\n    fbMessage: '',\n    fbLink: '',\n    imageUrl: '',\n  };\n  if (!story) {\n    return { ...base, telegramText: 'That story is not in the desk sheet.' };\n  }\n  if (update.kind === 'edit') {\n    const text = String(update.text || '').trim();\n    const parts = text.split(/\\n\\s*\\n/);\n    let headline = story.headline_my || story.title;\n    let body = story.body_my || '';\n    if (parts.length >= 2) {\n      headline = cleanText(parts[0], 240);\n      body = parts.slice(1).join('\\n\\n').trim();\n    } else {\n      body = text;\n    }\n    const facebook = `${headline}\\n\\n${body}\\n\\n${story.source}\\n${story.url}`.slice(0, 4000);\n    return {\n      ...base,\n      updateSheet: true,\n      keepButtons: story.status !== 'published' && story.status !== 'rejected',\n      patch: {\n        id: story.id,\n        status: story.status,\n        headline_my: headline,\n        body_my: body.slice(0, 3500),\n        facebook_my: facebook,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Draft saved', '', headline, '', body, '', story.url].join('\\n').slice(0, 4000),\n    };\n  }\n  if (update.action === 'approve') {\n    if (story.status === 'rejected') {\n      return { ...base, telegramText: 'This story was rejected.' };\n    }\n    if (story.status === 'published') {\n      return { ...base, telegramText: 'Already published.' };\n    }\n    return {\n      ...base,\n      updateSheet: true,\n      keepButtons: true,\n      patch: {\n        id: story.id,\n        status: 'approved',\n        headline_my: story.headline_my,\n        body_my: story.body_my,\n        facebook_my: story.facebook_my,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Approved', '', story.headline_my || story.title, '', story.body_my, '', story.url]\n        .join('\\n')\n        .slice(0, 4000),\n    };\n  }\n  if (update.action === 'reject') {\n    return {\n      ...base,\n      updateSheet: true,\n      patch: {\n        id: story.id,\n        status: 'rejected',\n        headline_my: story.headline_my,\n        body_my: story.body_my,\n        facebook_my: story.facebook_my,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Rejected', '', story.headline_my || story.title].join('\\n').slice(0, 4000),\n    };\n  }\n  if (update.action === 'publish') {\n    if (!story.headline_my) {\n      return { ...base, telegramText: 'There is no Burmese draft to publish yet.' };\n    }\n    if (story.status === 'rejected') {\n      return { ...base, telegramText: 'Rejected stories are not published.' };\n    }\n    if (story.status === 'published') {\n      return { ...base, telegramText: 'Already published.' };\n    }\n    if (!pageId) {\n      return { ...base, telegramText: 'Add facebookPageId in the Config sheet before publishing.' };\n    }\n    return {\n      ...base,\n      shouldPublish: true,\n      updateSheet: true,\n      patch: {\n        id: story.id,\n        status: 'published',\n        headline_my: story.headline_my,\n        body_my: story.body_my,\n        facebook_my: story.facebook_my,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Published to Facebook', '', story.headline_my, '', story.url].join('\\n').slice(0, 4000),\n      fbMessage: story.facebook_my || `${story.headline_my}\\n\\n${story.body_my}\\n\\n${story.source}`,\n      fbLink: story.url,\n      imageUrl: story.image_url || '',\n    };\n  }\n  return { ...base, telegramText: 'Nothing to do.' };\n}\n\nfunction applyFacebookResult(decision, response) {\n  const error = response && (response.error?.message || response.error);\n  if (!error) return decision;\n  const message = typeof error === 'string' ? error : JSON.stringify(error);\n  return {\n    ...decision,\n    updateSheet: false,\n    keepButtons: true,\n    telegramText: `Facebook rejected the post. ${message}`.slice(0, 500),\n  };\n}\n\nfunction validateReservation(token, rows, now) {\n  const wanted = String(token || '').trim();\n  if (!wanted) return { authorized: false, reason: 'missing token' };\n  const row = (rows || []).find((item) => item && item.token === wanted);\n  if (!row) return { authorized: false, reason: 'unknown token' };\n  if (String(row.used).toLowerCase() === 'true') {\n    return { authorized: false, reason: 'already used', story_id: row.story_id || '' };\n  }\n  const expires = Date.parse(row.expires_at);\n  if (!Number.isFinite(expires) || expires < (now || Date.now())) {\n    return { authorized: false, reason: 'expired', story_id: row.story_id || '' };\n  }\n  return {\n    authorized: true,\n    reason: 'ok',\n    token: wanted,\n    story_id: row.story_id || '',\n    expires_at: row.expires_at,\n  };\n}\n\n\nconst update = $('Interpret').first().json;\nconst cfg = configMap($('Read Config').all().map((item) => item.json));\nconst rows = $input.all().map((item) => item.json);\nlet story = null;\nif (update.kind === 'callback') story = rows.find((row) => row.id === update.storyId) || null;\nif (update.kind === 'edit') {\n  story = rows.find((row) => String(row.telegram_message_id) === String(update.replyTo)) || null;\n}\nconst decision = decide(update, story, cfg.facebookPageId || '');\nreturn [{\n  json: {\n    ...decision,\n    pageId: cfg.facebookPageId || '',\n    shouldPublishFlag: decision.shouldPublish ? 'yes' : 'no',\n    updateSheetFlag: decision.updateSheet ? 'yes' : 'no',\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "9b8049d6-9b12-4dfe-a9ff-0c975e48bbbe",
+      "name": "Publish?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1720,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c3bcc9f6-9cc5-4ae3-8acc-27d801075d1e",
+              "leftValue": "={{ $json.shouldPublishFlag }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cc4b809f-803a-4633-9313-f51ab0546daa",
+      "name": "Post to Facebook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1960,
+        240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/v21.0/' + $json.pageId + ($json.imageUrl ? '/photos' : '/feed') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.imageUrl ? { url: $json.imageUrl, caption: $json.fbMessage } : { message: $json.fbMessage, link: $json.fbLink }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "httpQueryAuth": {
+          "name": "Facebook page token"
+        }
+      }
+    },
+    {
+      "id": "dcac0186-aaea-4b3a-baa8-3665d0837b98",
+      "name": "Fold Facebook",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Shared desk logic. n8n Code nodes inline this file; tests require it.\n\nfunction canonical(raw) {\n  const input = String(raw || '').trim();\n  try {\n    const url = new URL(input);\n    url.hash = '';\n    for (const key of [\n      'utm_source',\n      'utm_medium',\n      'utm_campaign',\n      'utm_term',\n      'utm_content',\n      'utm_id',\n      'utm_name',\n      'fbclid',\n      'mc_cid',\n      'mc_eid',\n    ]) {\n      url.searchParams.delete(key);\n    }\n    if (url.pathname.length > 1 && url.pathname.endsWith('/')) {\n      url.pathname = url.pathname.slice(0, -1);\n    }\n    return url.toString();\n  } catch {\n    return input;\n  }\n}\n\nfunction storyId(url) {\n  const value = canonical(url);\n  let forward = 2166136261;\n  let backward = 2166136261;\n  for (let i = 0; i < value.length; i += 1) {\n    forward ^= value.charCodeAt(i);\n    forward = Math.imul(forward, 16777619);\n    backward ^= value.charCodeAt(value.length - 1 - i);\n    backward = Math.imul(backward, 16777619);\n  }\n  return (\n    (forward >>> 0).toString(16).padStart(8, '0') +\n    (backward >>> 0).toString(16).padStart(8, '0')\n  ).slice(0, 12);\n}\n\nfunction cleanText(value, limit) {\n  return String(value || '')\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;/g, ' ')\n    .replace(/&amp;/g, '&')\n    .replace(/&lt;/g, '<')\n    .replace(/&gt;/g, '>')\n    .replace(/&#39;|&apos;/g, \"'\")\n    .replace(/&quot;/g, '\"')\n    .replace(/\\s+/g, ' ')\n    .trim()\n    .slice(0, limit);\n}\n\nfunction selectFeedItems(items, options) {\n  const lookbackHours = Number(options.lookbackHours) || 24;\n  const maxPerFeed = Number(options.maxPerFeed) || 2;\n  const seen = new Set(options.seenIds || []);\n  const cutoff = Date.now() - lookbackHours * 60 * 60 * 1000;\n  const prepared = [];\n\n  for (const raw of items) {\n    const title = cleanText(raw.title, 300);\n    const link = canonical(raw.link || raw.guid || '');\n    if (!title || !link) continue;\n    const id = storyId(link);\n    if (seen.has(id)) continue;\n    seen.add(id);\n    const iso = raw.isoDate || raw.pubDate || raw.published || raw.date || '';\n    const publishedMs = Date.parse(iso);\n    if (!Number.isFinite(publishedMs)) continue;\n    if (publishedMs < cutoff || publishedMs > Date.now() + 5 * 60 * 1000) continue;\n    const enclosure = raw.enclosure && (raw.enclosure.url || raw.enclosure);\n    const image = typeof enclosure === 'string' ? enclosure : raw.image || '';\n    prepared.push({\n      id,\n      status: 'new',\n      source: options.sourceName || 'RSS',\n      language: options.language || '',\n      title,\n      url: link,\n      snippet: cleanText(raw.contentSnippet || raw.content || raw.description || raw.summary || '', 500),\n      published_at: new Date(publishedMs).toISOString(),\n      headline_my: '',\n      body_my: '',\n      facebook_my: '',\n      image_url: typeof image === 'string' ? image : '',\n      telegram_chat_id: '',\n      telegram_message_id: '',\n      error: '',\n      created_at: new Date().toISOString(),\n      updated_at: new Date().toISOString(),\n      publishedMs,\n    });\n  }\n\n  prepared.sort((a, b) => b.publishedMs - a.publishedMs);\n  return prepared.slice(0, maxPerFeed).map((row) => {\n    const copy = { ...row };\n    delete copy.publishedMs;\n    return copy;\n  });\n}\n\nfunction htmlToText(html) {\n  return cleanText(html, 6000);\n}\n\nfunction pickWork(rows, max, now, chatId) {\n  const limit = Number(max) || 3;\n  const current = now || Date.now();\n  const unsent = chatId\n    ? rows.filter(\n        (row) =>\n          row.status === 'pending_review' &&\n          row.headline_my &&\n          row.id &&\n          !String(row.telegram_message_id || '').trim(),\n      )\n    : [];\n  const fresh = rows.filter((row) => {\n    if (!row.id || !row.url || !row.title) return false;\n    if (row.status === 'new') return true;\n    if (row.status !== 'drafting') return false;\n    const updated = Date.parse(row.updated_at);\n    return Number.isFinite(updated) && current - updated > 30 * 60 * 1000;\n  });\n  fresh.sort((a, b) => String(a.published_at).localeCompare(String(b.published_at)));\n  const chosen = [];\n  for (const row of [...unsent, ...fresh]) {\n    if (chosen.length >= limit) break;\n    if (chosen.some((item) => item.id === row.id)) continue;\n    chosen.push({ ...row, resendOnly: row.status === 'pending_review' });\n  }\n  return chosen;\n}\n\nfunction configMap(rows) {\n  const config = {};\n  for (const row of rows) {\n    if (!row || !row.key || row.key === 'key') continue;\n    config[String(row.key)] = row.value == null ? '' : String(row.value);\n  }\n  return config;\n}\n\nfunction llmRequest(story, sourceText, config) {\n  return {\n    model: config.llmModel || 'gpt-4o-mini',\n    temperature: 0.2,\n    messages: [\n      {\n        role: 'system',\n        content: [\n          'You are the editor of a Myanmar-language news desk.',\n          'Rewrite the source into accurate Burmese news copy.',\n          'Use only facts that are in the source. Do not add quotes, numbers, names, places, causes, or background that the source does not state.',\n          'If the source is already Burmese, edit it for clarity instead of translating it into English.',\n          'Write a headline and a body of 2 to 4 short paragraphs.',\n          'Write a Facebook caption that starts with the headline, includes the first paragraph, names the source, and ends with the original URL.',\n          'Return JSON only, with keys headline, body, and facebook.',\n        ].join(' '),\n      },\n      {\n        role: 'user',\n        content: [\n          `Source: ${story.source}`,\n          `Language: ${story.language || 'unknown'}`,\n          `Title: ${story.title}`,\n          `URL: ${story.url}`,\n          '',\n          'Source text:',\n          sourceText || story.snippet || story.title,\n        ].join('\\n'),\n      },\n    ],\n  };\n}\n\nfunction parseDraft(content) {\n  const text = String(content || '').trim();\n  const start = text.indexOf('{');\n  const end = text.lastIndexOf('}');\n  if (start < 0 || end <= start) return null;\n  try {\n    const parsed = JSON.parse(text.slice(start, end + 1));\n    const headline = cleanText(parsed.headline, 240);\n    const body = String(parsed.body || '').replace(/\\r/g, '').trim();\n    const facebook = String(parsed.facebook || '').replace(/\\r/g, '').trim();\n    if (!headline || !body) return null;\n    return {\n      headline,\n      body: body.slice(0, 3500),\n      facebook: (facebook || `${headline}\\n\\n${body}`).slice(0, 4000),\n    };\n  } catch {\n    return null;\n  }\n}\n\nfunction draftMessage(story, deskName) {\n  return [\n    deskName || 'News Desk',\n    story.source,\n    '',\n    'Original',\n    story.title,\n    story.url,\n    '',\n    'Draft',\n    story.headline_my,\n    '',\n    story.body_my,\n    '',\n    'Approve, Reject, or Publish with the buttons.',\n    'To edit, reply to this message. Put the new headline on the first line, leave a blank line, then write the body.',\n  ]\n    .join('\\n')\n    .slice(0, 4000);\n}\n\nfunction interpretTelegram(update) {\n  const callback = update && update.callback_query;\n  if (callback) {\n    const [action, storyId] = String(callback.data || '').split(':');\n    const allowed = ['approve', 'reject', 'publish'];\n    if (!allowed.includes(action) || !storyId) return { kind: 'ignore' };\n    return {\n      kind: 'callback',\n      action,\n      storyId,\n      chatId: callback.message && callback.message.chat && callback.message.chat.id,\n      messageId: callback.message && callback.message.message_id,\n      queryId: callback.id,\n    };\n  }\n  const message = update && update.message;\n  if (message && message.reply_to_message && message.text && !message.text.startsWith('/')) {\n    return {\n      kind: 'edit',\n      chatId: message.chat && message.chat.id,\n      messageId: message.reply_to_message.message_id,\n      replyTo: message.reply_to_message.message_id,\n      text: message.text,\n    };\n  }\n  return { kind: 'ignore' };\n}\n\nfunction decide(update, story, pageId) {\n  const base = {\n    shouldPublish: false,\n    updateSheet: false,\n    keepButtons: false,\n    chatId: update.chatId,\n    messageId: update.messageId,\n    story: story || null,\n    patch: null,\n    fbMessage: '',\n    fbLink: '',\n    imageUrl: '',\n  };\n  if (!story) {\n    return { ...base, telegramText: 'That story is not in the desk sheet.' };\n  }\n  if (update.kind === 'edit') {\n    const text = String(update.text || '').trim();\n    const parts = text.split(/\\n\\s*\\n/);\n    let headline = story.headline_my || story.title;\n    let body = story.body_my || '';\n    if (parts.length >= 2) {\n      headline = cleanText(parts[0], 240);\n      body = parts.slice(1).join('\\n\\n').trim();\n    } else {\n      body = text;\n    }\n    const facebook = `${headline}\\n\\n${body}\\n\\n${story.source}\\n${story.url}`.slice(0, 4000);\n    return {\n      ...base,\n      updateSheet: true,\n      keepButtons: story.status !== 'published' && story.status !== 'rejected',\n      patch: {\n        id: story.id,\n        status: story.status,\n        headline_my: headline,\n        body_my: body.slice(0, 3500),\n        facebook_my: facebook,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Draft saved', '', headline, '', body, '', story.url].join('\\n').slice(0, 4000),\n    };\n  }\n  if (update.action === 'approve') {\n    if (story.status === 'rejected') {\n      return { ...base, telegramText: 'This story was rejected.' };\n    }\n    if (story.status === 'published') {\n      return { ...base, telegramText: 'Already published.' };\n    }\n    return {\n      ...base,\n      updateSheet: true,\n      keepButtons: true,\n      patch: {\n        id: story.id,\n        status: 'approved',\n        headline_my: story.headline_my,\n        body_my: story.body_my,\n        facebook_my: story.facebook_my,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Approved', '', story.headline_my || story.title, '', story.body_my, '', story.url]\n        .join('\\n')\n        .slice(0, 4000),\n    };\n  }\n  if (update.action === 'reject') {\n    return {\n      ...base,\n      updateSheet: true,\n      patch: {\n        id: story.id,\n        status: 'rejected',\n        headline_my: story.headline_my,\n        body_my: story.body_my,\n        facebook_my: story.facebook_my,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Rejected', '', story.headline_my || story.title].join('\\n').slice(0, 4000),\n    };\n  }\n  if (update.action === 'publish') {\n    if (!story.headline_my) {\n      return { ...base, telegramText: 'There is no Burmese draft to publish yet.' };\n    }\n    if (story.status === 'rejected') {\n      return { ...base, telegramText: 'Rejected stories are not published.' };\n    }\n    if (story.status === 'published') {\n      return { ...base, telegramText: 'Already published.' };\n    }\n    if (!pageId) {\n      return { ...base, telegramText: 'Add facebookPageId in the Config sheet before publishing.' };\n    }\n    return {\n      ...base,\n      shouldPublish: true,\n      updateSheet: true,\n      patch: {\n        id: story.id,\n        status: 'published',\n        headline_my: story.headline_my,\n        body_my: story.body_my,\n        facebook_my: story.facebook_my,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Published to Facebook', '', story.headline_my, '', story.url].join('\\n').slice(0, 4000),\n      fbMessage: story.facebook_my || `${story.headline_my}\\n\\n${story.body_my}\\n\\n${story.source}`,\n      fbLink: story.url,\n      imageUrl: story.image_url || '',\n    };\n  }\n  return { ...base, telegramText: 'Nothing to do.' };\n}\n\nfunction applyFacebookResult(decision, response) {\n  const error = response && (response.error?.message || response.error);\n  if (!error) return decision;\n  const message = typeof error === 'string' ? error : JSON.stringify(error);\n  return {\n    ...decision,\n    updateSheet: false,\n    keepButtons: true,\n    telegramText: `Facebook rejected the post. ${message}`.slice(0, 500),\n  };\n}\n\nfunction validateReservation(token, rows, now) {\n  const wanted = String(token || '').trim();\n  if (!wanted) return { authorized: false, reason: 'missing token' };\n  const row = (rows || []).find((item) => item && item.token === wanted);\n  if (!row) return { authorized: false, reason: 'unknown token' };\n  if (String(row.used).toLowerCase() === 'true') {\n    return { authorized: false, reason: 'already used', story_id: row.story_id || '' };\n  }\n  const expires = Date.parse(row.expires_at);\n  if (!Number.isFinite(expires) || expires < (now || Date.now())) {\n    return { authorized: false, reason: 'expired', story_id: row.story_id || '' };\n  }\n  return {\n    authorized: true,\n    reason: 'ok',\n    token: wanted,\n    story_id: row.story_id || '',\n    expires_at: row.expires_at,\n  };\n}\n\n\nconst decision = $('Decide').first().json;\nconst folded = applyFacebookResult(decision, $input.first().json);\nreturn [{\n  json: {\n    ...folded,\n    updateSheetFlag: folded.updateSheet ? 'yes' : 'no',\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "efb29dcf-049d-4b1c-b24e-91071a742b8e",
+      "name": "Save the row?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2440,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "3b7fa00b-34f4-4610-9ae5-dee0db8417a4",
+              "leftValue": "={{ $json.updateSheetFlag }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "750a7e4e-98f3-403a-ae9a-578cbee7f986",
+      "name": "Update Story",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2680,
+        240
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1dQVihM8BHMkWFqEW_oL__FVS2sH2JLl3h4ZEbzLZaUo"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Stories"
+        },
+        "options": {},
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.patch.id }}",
+            "status": "={{ $json.patch.status }}",
+            "headline_my": "={{ $json.patch.headline_my }}",
+            "body_my": "={{ $json.patch.body_my }}",
+            "facebook_my": "={{ $json.patch.facebook_my }}",
+            "error": "={{ $json.patch.error }}",
+            "updated_at": "={{ $json.patch.updated_at }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "headline_my",
+              "displayName": "headline_my",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "body_my",
+              "displayName": "body_my",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "facebook_my",
+              "displayName": "facebook_my",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": false
+    },
+    {
+      "id": "7218869c-9e46-463b-a6ca-5b11aae2cf87",
+      "name": "Restore Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Shared desk logic. n8n Code nodes inline this file; tests require it.\n\nfunction canonical(raw) {\n  const input = String(raw || '').trim();\n  try {\n    const url = new URL(input);\n    url.hash = '';\n    for (const key of [\n      'utm_source',\n      'utm_medium',\n      'utm_campaign',\n      'utm_term',\n      'utm_content',\n      'utm_id',\n      'utm_name',\n      'fbclid',\n      'mc_cid',\n      'mc_eid',\n    ]) {\n      url.searchParams.delete(key);\n    }\n    if (url.pathname.length > 1 && url.pathname.endsWith('/')) {\n      url.pathname = url.pathname.slice(0, -1);\n    }\n    return url.toString();\n  } catch {\n    return input;\n  }\n}\n\nfunction storyId(url) {\n  const value = canonical(url);\n  let forward = 2166136261;\n  let backward = 2166136261;\n  for (let i = 0; i < value.length; i += 1) {\n    forward ^= value.charCodeAt(i);\n    forward = Math.imul(forward, 16777619);\n    backward ^= value.charCodeAt(value.length - 1 - i);\n    backward = Math.imul(backward, 16777619);\n  }\n  return (\n    (forward >>> 0).toString(16).padStart(8, '0') +\n    (backward >>> 0).toString(16).padStart(8, '0')\n  ).slice(0, 12);\n}\n\nfunction cleanText(value, limit) {\n  return String(value || '')\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;/g, ' ')\n    .replace(/&amp;/g, '&')\n    .replace(/&lt;/g, '<')\n    .replace(/&gt;/g, '>')\n    .replace(/&#39;|&apos;/g, \"'\")\n    .replace(/&quot;/g, '\"')\n    .replace(/\\s+/g, ' ')\n    .trim()\n    .slice(0, limit);\n}\n\nfunction selectFeedItems(items, options) {\n  const lookbackHours = Number(options.lookbackHours) || 24;\n  const maxPerFeed = Number(options.maxPerFeed) || 2;\n  const seen = new Set(options.seenIds || []);\n  const cutoff = Date.now() - lookbackHours * 60 * 60 * 1000;\n  const prepared = [];\n\n  for (const raw of items) {\n    const title = cleanText(raw.title, 300);\n    const link = canonical(raw.link || raw.guid || '');\n    if (!title || !link) continue;\n    const id = storyId(link);\n    if (seen.has(id)) continue;\n    seen.add(id);\n    const iso = raw.isoDate || raw.pubDate || raw.published || raw.date || '';\n    const publishedMs = Date.parse(iso);\n    if (!Number.isFinite(publishedMs)) continue;\n    if (publishedMs < cutoff || publishedMs > Date.now() + 5 * 60 * 1000) continue;\n    const enclosure = raw.enclosure && (raw.enclosure.url || raw.enclosure);\n    const image = typeof enclosure === 'string' ? enclosure : raw.image || '';\n    prepared.push({\n      id,\n      status: 'new',\n      source: options.sourceName || 'RSS',\n      language: options.language || '',\n      title,\n      url: link,\n      snippet: cleanText(raw.contentSnippet || raw.content || raw.description || raw.summary || '', 500),\n      published_at: new Date(publishedMs).toISOString(),\n      headline_my: '',\n      body_my: '',\n      facebook_my: '',\n      image_url: typeof image === 'string' ? image : '',\n      telegram_chat_id: '',\n      telegram_message_id: '',\n      error: '',\n      created_at: new Date().toISOString(),\n      updated_at: new Date().toISOString(),\n      publishedMs,\n    });\n  }\n\n  prepared.sort((a, b) => b.publishedMs - a.publishedMs);\n  return prepared.slice(0, maxPerFeed).map((row) => {\n    const copy = { ...row };\n    delete copy.publishedMs;\n    return copy;\n  });\n}\n\nfunction htmlToText(html) {\n  return cleanText(html, 6000);\n}\n\nfunction pickWork(rows, max, now, chatId) {\n  const limit = Number(max) || 3;\n  const current = now || Date.now();\n  const unsent = chatId\n    ? rows.filter(\n        (row) =>\n          row.status === 'pending_review' &&\n          row.headline_my &&\n          row.id &&\n          !String(row.telegram_message_id || '').trim(),\n      )\n    : [];\n  const fresh = rows.filter((row) => {\n    if (!row.id || !row.url || !row.title) return false;\n    if (row.status === 'new') return true;\n    if (row.status !== 'drafting') return false;\n    const updated = Date.parse(row.updated_at);\n    return Number.isFinite(updated) && current - updated > 30 * 60 * 1000;\n  });\n  fresh.sort((a, b) => String(a.published_at).localeCompare(String(b.published_at)));\n  const chosen = [];\n  for (const row of [...unsent, ...fresh]) {\n    if (chosen.length >= limit) break;\n    if (chosen.some((item) => item.id === row.id)) continue;\n    chosen.push({ ...row, resendOnly: row.status === 'pending_review' });\n  }\n  return chosen;\n}\n\nfunction configMap(rows) {\n  const config = {};\n  for (const row of rows) {\n    if (!row || !row.key || row.key === 'key') continue;\n    config[String(row.key)] = row.value == null ? '' : String(row.value);\n  }\n  return config;\n}\n\nfunction llmRequest(story, sourceText, config) {\n  return {\n    model: config.llmModel || 'gpt-4o-mini',\n    temperature: 0.2,\n    messages: [\n      {\n        role: 'system',\n        content: [\n          'You are the editor of a Myanmar-language news desk.',\n          'Rewrite the source into accurate Burmese news copy.',\n          'Use only facts that are in the source. Do not add quotes, numbers, names, places, causes, or background that the source does not state.',\n          'If the source is already Burmese, edit it for clarity instead of translating it into English.',\n          'Write a headline and a body of 2 to 4 short paragraphs.',\n          'Write a Facebook caption that starts with the headline, includes the first paragraph, names the source, and ends with the original URL.',\n          'Return JSON only, with keys headline, body, and facebook.',\n        ].join(' '),\n      },\n      {\n        role: 'user',\n        content: [\n          `Source: ${story.source}`,\n          `Language: ${story.language || 'unknown'}`,\n          `Title: ${story.title}`,\n          `URL: ${story.url}`,\n          '',\n          'Source text:',\n          sourceText || story.snippet || story.title,\n        ].join('\\n'),\n      },\n    ],\n  };\n}\n\nfunction parseDraft(content) {\n  const text = String(content || '').trim();\n  const start = text.indexOf('{');\n  const end = text.lastIndexOf('}');\n  if (start < 0 || end <= start) return null;\n  try {\n    const parsed = JSON.parse(text.slice(start, end + 1));\n    const headline = cleanText(parsed.headline, 240);\n    const body = String(parsed.body || '').replace(/\\r/g, '').trim();\n    const facebook = String(parsed.facebook || '').replace(/\\r/g, '').trim();\n    if (!headline || !body) return null;\n    return {\n      headline,\n      body: body.slice(0, 3500),\n      facebook: (facebook || `${headline}\\n\\n${body}`).slice(0, 4000),\n    };\n  } catch {\n    return null;\n  }\n}\n\nfunction draftMessage(story, deskName) {\n  return [\n    deskName || 'News Desk',\n    story.source,\n    '',\n    'Original',\n    story.title,\n    story.url,\n    '',\n    'Draft',\n    story.headline_my,\n    '',\n    story.body_my,\n    '',\n    'Approve, Reject, or Publish with the buttons.',\n    'To edit, reply to this message. Put the new headline on the first line, leave a blank line, then write the body.',\n  ]\n    .join('\\n')\n    .slice(0, 4000);\n}\n\nfunction interpretTelegram(update) {\n  const callback = update && update.callback_query;\n  if (callback) {\n    const [action, storyId] = String(callback.data || '').split(':');\n    const allowed = ['approve', 'reject', 'publish'];\n    if (!allowed.includes(action) || !storyId) return { kind: 'ignore' };\n    return {\n      kind: 'callback',\n      action,\n      storyId,\n      chatId: callback.message && callback.message.chat && callback.message.chat.id,\n      messageId: callback.message && callback.message.message_id,\n      queryId: callback.id,\n    };\n  }\n  const message = update && update.message;\n  if (message && message.reply_to_message && message.text && !message.text.startsWith('/')) {\n    return {\n      kind: 'edit',\n      chatId: message.chat && message.chat.id,\n      messageId: message.reply_to_message.message_id,\n      replyTo: message.reply_to_message.message_id,\n      text: message.text,\n    };\n  }\n  return { kind: 'ignore' };\n}\n\nfunction decide(update, story, pageId) {\n  const base = {\n    shouldPublish: false,\n    updateSheet: false,\n    keepButtons: false,\n    chatId: update.chatId,\n    messageId: update.messageId,\n    story: story || null,\n    patch: null,\n    fbMessage: '',\n    fbLink: '',\n    imageUrl: '',\n  };\n  if (!story) {\n    return { ...base, telegramText: 'That story is not in the desk sheet.' };\n  }\n  if (update.kind === 'edit') {\n    const text = String(update.text || '').trim();\n    const parts = text.split(/\\n\\s*\\n/);\n    let headline = story.headline_my || story.title;\n    let body = story.body_my || '';\n    if (parts.length >= 2) {\n      headline = cleanText(parts[0], 240);\n      body = parts.slice(1).join('\\n\\n').trim();\n    } else {\n      body = text;\n    }\n    const facebook = `${headline}\\n\\n${body}\\n\\n${story.source}\\n${story.url}`.slice(0, 4000);\n    return {\n      ...base,\n      updateSheet: true,\n      keepButtons: story.status !== 'published' && story.status !== 'rejected',\n      patch: {\n        id: story.id,\n        status: story.status,\n        headline_my: headline,\n        body_my: body.slice(0, 3500),\n        facebook_my: facebook,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Draft saved', '', headline, '', body, '', story.url].join('\\n').slice(0, 4000),\n    };\n  }\n  if (update.action === 'approve') {\n    if (story.status === 'rejected') {\n      return { ...base, telegramText: 'This story was rejected.' };\n    }\n    if (story.status === 'published') {\n      return { ...base, telegramText: 'Already published.' };\n    }\n    return {\n      ...base,\n      updateSheet: true,\n      keepButtons: true,\n      patch: {\n        id: story.id,\n        status: 'approved',\n        headline_my: story.headline_my,\n        body_my: story.body_my,\n        facebook_my: story.facebook_my,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Approved', '', story.headline_my || story.title, '', story.body_my, '', story.url]\n        .join('\\n')\n        .slice(0, 4000),\n    };\n  }\n  if (update.action === 'reject') {\n    return {\n      ...base,\n      updateSheet: true,\n      patch: {\n        id: story.id,\n        status: 'rejected',\n        headline_my: story.headline_my,\n        body_my: story.body_my,\n        facebook_my: story.facebook_my,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Rejected', '', story.headline_my || story.title].join('\\n').slice(0, 4000),\n    };\n  }\n  if (update.action === 'publish') {\n    if (!story.headline_my) {\n      return { ...base, telegramText: 'There is no Burmese draft to publish yet.' };\n    }\n    if (story.status === 'rejected') {\n      return { ...base, telegramText: 'Rejected stories are not published.' };\n    }\n    if (story.status === 'published') {\n      return { ...base, telegramText: 'Already published.' };\n    }\n    if (!pageId) {\n      return { ...base, telegramText: 'Add facebookPageId in the Config sheet before publishing.' };\n    }\n    return {\n      ...base,\n      shouldPublish: true,\n      updateSheet: true,\n      patch: {\n        id: story.id,\n        status: 'published',\n        headline_my: story.headline_my,\n        body_my: story.body_my,\n        facebook_my: story.facebook_my,\n        error: '',\n        updated_at: new Date().toISOString(),\n      },\n      telegramText: ['Published to Facebook', '', story.headline_my, '', story.url].join('\\n').slice(0, 4000),\n      fbMessage: story.facebook_my || `${story.headline_my}\\n\\n${story.body_my}\\n\\n${story.source}`,\n      fbLink: story.url,\n      imageUrl: story.image_url || '',\n    };\n  }\n  return { ...base, telegramText: 'Nothing to do.' };\n}\n\nfunction applyFacebookResult(decision, response) {\n  const error = response && (response.error?.message || response.error);\n  if (!error) return decision;\n  const message = typeof error === 'string' ? error : JSON.stringify(error);\n  return {\n    ...decision,\n    updateSheet: false,\n    keepButtons: true,\n    telegramText: `Facebook rejected the post. ${message}`.slice(0, 500),\n  };\n}\n\nfunction validateReservation(token, rows, now) {\n  const wanted = String(token || '').trim();\n  if (!wanted) return { authorized: false, reason: 'missing token' };\n  const row = (rows || []).find((item) => item && item.token === wanted);\n  if (!row) return { authorized: false, reason: 'unknown token' };\n  if (String(row.used).toLowerCase() === 'true') {\n    return { authorized: false, reason: 'already used', story_id: row.story_id || '' };\n  }\n  const expires = Date.parse(row.expires_at);\n  if (!Number.isFinite(expires) || expires < (now || Date.now())) {\n    return { authorized: false, reason: 'expired', story_id: row.story_id || '' };\n  }\n  return {\n    authorized: true,\n    reason: 'ok',\n    token: wanted,\n    story_id: row.story_id || '',\n    expires_at: row.expires_at,\n  };\n}\n\n\nlet decision = $('Decide').first().json;\ntry {\n  if ($('Fold Facebook').isExecuted) decision = $('Fold Facebook').first().json;\n} catch (error) {}\nreturn [{ json: decision }];\n"
+      }
+    },
+    {
+      "id": "6b5eada8-2457-4c43-944c-73de0e202444",
+      "name": "Edit Desk Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2920,
+        360
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "editMessageText",
+        "messageType": "message",
+        "chatId": "={{ $json.chatId }}",
+        "messageId": "={{ $json.messageId }}",
+        "text": "={{ $json.telegramText }}",
+        "replyMarkup": "={{ $json.keepButtons ? 'inlineKeyboard' : 'none' }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Approve",
+                    "additionalFields": {
+                      "callback_data": "={{ 'approve:' + ($json.story && $json.story.id ? $json.story.id : '') }}"
+                    }
+                  },
+                  {
+                    "text": "Reject",
+                    "additionalFields": {
+                      "callback_data": "={{ 'reject:' + ($json.story && $json.story.id ? $json.story.id : '') }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Publish",
+                    "additionalFields": {
+                      "callback_data": "={{ 'publish:' + ($json.story && $json.story.id ? $json.story.id : '') }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "News Desk bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Interpret",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Interpret": {
+      "main": [
+        [
+          {
+            "node": "Is a button?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is a button?": {
+      "main": [
+        [
+          {
+            "node": "Answer Button",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Button": {
+      "main": [
+        [
+          {
+            "node": "Read Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Config": {
+      "main": [
+        [
+          {
+            "node": "Read Stories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Stories": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Publish?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish?": {
+      "main": [
+        [
+          {
+            "node": "Post to Facebook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save the row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Facebook": {
+      "main": [
+        [
+          {
+            "node": "Fold Facebook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fold Facebook": {
+      "main": [
+        [
+          {
+            "node": "Save the row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the row?": {
+      "main": [
+        [
+          {
+            "node": "Update Story",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Desk Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Story": {
+      "main": [
+        [
+          {
+            "node": "Restore Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Decision": {
+      "main": [
+        [
+          {
+            "node": "Edit Desk Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Yangon"
+  },
+  "staticData": null,
+  "pinData": {}
+}

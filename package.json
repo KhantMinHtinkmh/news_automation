@@ -1,0 +1,8 @@
+{
+  "name": "news-automation",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build-workflows.js",
+    "test": "node --test"
+  }
+}
