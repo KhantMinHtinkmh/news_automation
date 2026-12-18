@@ -84,7 +84,9 @@ Enabled for news: BBC World, Reuters, Associated Press, Agence France-Presse, CN
 
 Opinion feeds, used only at 20:00: New York Times Opinion, Wall Street Journal Opinion, Al Jazeera Opinion, and CNN Opinion.
 
-Reuters, AP, AFP, and CNN come through a Google News feed because those wires no longer publish a public RSS feed. The collector follows that link to the publisher's own article. A story is saved only when that page can be read. A headline, a closed page, or a paywall is skipped and not fetched again. The same event is checked against the stories already in the queue, so a restart does not bring it back.
+Reuters, AP, AFP, and CNN come through a Google News feed because those wires no longer publish a public RSS feed. The collector follows that link to the publisher's own article.
+
+A page that opens is stored with the article text. BBC, Al Jazeera, DW, Euronews, CNBC, and Al Jazeera Opinion open. When the page is closed but the wire's own brief is a real paragraph, longer than the headline, that brief is stored and the draft uses only those sentences. A headline with nothing under it is skipped, and so is a video page. Reuters, AP, AFP, CNN, The New York Times, the Financial Times, and The Wall Street Journal currently answer the collector with a block page, so a title-only item from those wires is not drafted. The writer does not search the web for the missing article. The same event is checked against the stories already in the queue, so a restart does not bring it back.
 
 BBC Burmese, The Irrawaddy, Myanmar Now, and DVB stay off because the desk does not cover Myanmar. BBC Asia, NPR, Sky News, The Economist, ABC, CBS, NBC, Fox, Washington Post, TIME, The Hill, and Vox are also off. A Myanmar story from an enabled wire is still dropped.
 
