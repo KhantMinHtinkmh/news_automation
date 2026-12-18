@@ -11,7 +11,9 @@ The live desk is in the personal project on [khantmh.app.n8n.cloud](https://khan
 | News Desk - Telegram and Facebook | Approve, reject, edit, or publish from Telegram | [Open](https://khantmh.app.n8n.cloud/workflow/uz4TFlgKKyQUxbve) |
 | News Desk - Photo Cleanup Authorization | Checks a one-time photo token | [Open](https://khantmh.app.n8n.cloud/workflow/RmiCnFJXSKuG85vk) |
 
-All four workflows are paused. Nothing is collected or sent until they are turned on again. The worker uses n8n gateway credits and Gemini 2.5 Flash. It rewrites in the Hugo Verity Burmese voice and replaces restricted Myanmar group names with the approved neutral terms. English names, places, and organizations stay in English. When it is on, it sends up to three drafts every 15 minutes. When the article has a photo, that photo arrives just above the draft. Approve and Reject stay on the text. Facebook stays off until a Page is connected.
+All four workflows are paused. Nothing is collected or sent until they are turned on again. The worker uses n8n gateway credits and Gemini 2.5 Flash. It rewrites in the Hugo Verity Burmese voice. English names, places, and organizations stay in English. When it is on, it sends up to three drafts every 15 minutes. When the article has a photo, that photo arrives just above the draft. Approve and Reject stay on the text. Facebook stays off until a Page is connected.
+
+Myanmar news is never covered. That includes politics, the economy, and every other Myanmar story. BBC Burmese, The Irrawaddy, Myanmar Now, and DVB are turned off. If a Myanmar story still arrives on another wire, the collector drops it. If one reaches the writer, the draft is not sent. Approve and reply-edit refuse a Myanmar story that is already on the desk.
 
 The queue is in n8n data tables in that same project:
 
@@ -49,15 +51,15 @@ Connect these credentials on the nodes that already ask for them:
 | Telegram Bot | Telegram trigger, Send To Desk, Answer Callback, Edit With Buttons, Edit Without Buttons |
 | Facebook Page | Not connected. Publishing stays off until this credential is added. |
 
-OpenAI is already set to the workspace gateway credits on Write Draft.
+Write Draft uses Gemini 2.5 Flash through the workspace gateway credits.
 
 Times are Asia/Yangon.
 
 ## Sources
 
-Enabled now: BBC World, BBC Asia, BBC Burmese, The Guardian, The New York Times, Al Jazeera, NPR, The Irrawaddy, Myanmar Now, DVB, France 24, DW, Sky News, and The Economist.
+Enabled now: BBC World, BBC Asia, The Guardian, The New York Times, Al Jazeera, NPR, France 24, DW, Sky News, and The Economist.
 
-ABC, CBS, NBC, Fox, Washington Post, CNBC, TIME, The Hill, and Vox are in News Desk Sources with enabled turned off. Turn a row on to include it. Add any other RSS URL as a new row.
+BBC Burmese, The Irrawaddy, Myanmar Now, and DVB stay off because the desk does not cover Myanmar. ABC, CBS, NBC, Fox, Washington Post, CNBC, TIME, The Hill, and Vox are also off. Turn a row on to include it. Add any other RSS URL as a new row. A Myanmar story from an enabled wire is still dropped.
 
 ## Editing a draft
 
