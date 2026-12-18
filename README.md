@@ -34,7 +34,7 @@ Opinion comes only from CNN, The New York Times, Al Jazeera, and The Wall Street
 
 International think-tank pages are the fourth desk. They are not built yet.
 
-Turn on the collector, the daily slots, the worker, and the Telegram desk together. The worker only rewrites stories a clock has chosen.
+Turn on the collector, the daily slots, the worker, and the Telegram desk together. Each clock starts the rewrite itself, so the Telegram drafts go out at that time. The worker's 15-minute run only catches a story a clock left behind.
 
 The queue is in n8n data tables in that same project:
 
@@ -50,7 +50,7 @@ The [News Desk spreadsheet](https://docs.google.com/spreadsheets/d/1dQVihM8BHMkW
 
 `collected` → `new` → `drafting` → `pending_review` → `approved` or `rejected` → `published`
 
-The collector stores a story as `collected`. A clock moves the ones it chooses to `new`, and the worker drafts those.
+The collector stores a story as `collected`. A clock moves the ones it chooses to `new` and starts the rewrite in the same run.
 
 Publish is the only step that calls Facebook. A Facebook error does not mark the row published. It writes the reason in the story's `error` column and leaves the buttons on the Telegram message.
 
