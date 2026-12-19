@@ -12,7 +12,7 @@ The live desk is in the personal project on [khantmh.app.n8n.cloud](https://khan
 | News Desk - Telegram and Facebook | Approve, reject, edit, or publish from Telegram | [Open](https://khantmh.app.n8n.cloud/workflow/uz4TFlgKKyQUxbve) |
 | News Desk - Photo Cleanup Authorization | Checks a one-time photo token | [Open](https://khantmh.app.n8n.cloud/workflow/RmiCnFJXSKuG85vk) |
 
-The collector, the daily slots, the worker, and the Telegram desk are on. The worker uses n8n gateway credits and Gemini 2.5 Flash. It rewrites in the Hugo Verity Burmese voice. English names, places, and organizations stay in English. When the article has a photo, that photo arrives just above the draft. Each draft goes to every chat in `telegramChatId`. Approve, Reject, and Publish are on the text. A tap or a reply in one desk chat updates the message in every desk chat. `facebookPageId` is `113106843568906`, the Page Ai နည်းပညာမျှဝေရာ. The Facebook credential is the Khant Min Htin login, and that login can create content on the Page. `facebookPosting` is `on`. A Publish tap posts the draft to that Page.
+The collector, the daily slots, the worker, and the Telegram desk are on. The worker uses n8n gateway credits and Gemini 2.5 Flash. It rewrites in the Hugo Verity Burmese voice. English names, places, and organizations stay in English. When the article has a photo, that photo arrives just above the draft. Each draft goes to every chat in `telegramChatId`. Approve, Reject, and Publish are on the text. A tap or a reply in one desk chat updates the message in every desk chat. `facebookPageId` is `113106843568906`, the Page Ai နည်းပညာမျှဝေရာ. The saved Facebook credential is the Khant Min Htin login. A test post was refused because Facebook requires the Page token. `facebookPosting` is `off`, and a Publish tap leaves the story unposted.
 
 Myanmar news is never covered. That includes politics, the economy, and every other Myanmar story. BBC Burmese, The Irrawaddy, Myanmar Now, and DVB are turned off. If a Myanmar story still arrives on another wire, the collector drops it. If one reaches the writer, the draft is not sent. Approve and reply-edit refuse a Myanmar story that is already on the desk.
 
@@ -62,7 +62,7 @@ Edit **News Desk Config**:
 | --- | --- |
 | `telegramChatId` | The chats that should receive drafts, separated by commas. Send any message to the bot, then copy `message.chat.id`. |
 | `facebookPageId` | The Facebook Page id that should receive published posts. It is `113106843568906`, the Page Ai နည်းပညာမျှဝေရာ. |
-| `facebookPosting` | `on` when Publish may post. It is `on`. |
+| `facebookPosting` | `on` only after the Page token is saved in the Facebook credential. It is `off`. |
 | `lookbackHours` | How far back the collector looks. The workflow currently uses 24 hours. |
 | `maxPerFeed` | How many stories to keep from each wire. The workflow currently keeps 4. |
 | `maxDraftsPerRun` | How many stories the worker rewrites each run. It is 4, so one clock finishes in one run. |
@@ -73,7 +73,7 @@ Connect these credentials on the nodes that already ask for them:
 | Credential | Nodes |
 | --- | --- |
 | Telegram Bot | Telegram trigger, Send To Desk, Answer Callback, Edit With Buttons, Edit Without Buttons |
-| Facebook Graph API | Post With Photo and Post Text. The saved credential is the Khant Min Htin login. |
+| Facebook Graph API | Post With Photo and Post Text. The saved credential is the Khant Min Htin login. Replace it with the Page token for Ai နည်းပညာမျှဝေရာ. |
 
 Write Draft uses Gemini 2.5 Flash through the workspace gateway credits.
 
@@ -93,7 +93,7 @@ BBC Burmese, The Irrawaddy, Myanmar Now, and DVB stay off because the desk does 
 
 ## Editing a draft
 
-The Telegram message has Approve, Reject, and Publish. To rewrite it, reply to that message. Put the new headline on the first line, leave one blank line, then write the body. A reply that is only a body replaces the body and keeps the headline. A tap or a reply in one desk chat updates the same draft in every desk chat. Publish sends the draft to the Facebook Page. A Facebook error leaves the story unposted.
+The Telegram message has Approve, Reject, and Publish. To rewrite it, reply to that message. Put the new headline on the first line, leave one blank line, then write the body. A reply that is only a body replaces the body and keeps the headline. A tap or a reply in one desk chat updates the same draft in every desk chat. Publish sends the draft to the Facebook Page once the Page token is saved and `facebookPosting` is `on`. Until then, the story stays unposted.
 
 ## Photo cleanup
 
