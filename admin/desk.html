@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>News Desk</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Outfit:wght@400;500;600&family=Noto+Sans+Myanmar:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #101114;
+      --paper: #181a1f;
+      --ink: #f3efe6;
+      --muted: #9b9488;
+      --line: #2b2e36;
+      --accent: #3dba96;
+      --accent-soft: #17352d;
+      --warn: #f0b089;
+      --danger: #fb7185;
+      --shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      font-family: Outfit, "Noto Sans Myanmar", sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(61, 186, 150, 0.12), transparent 32%),
+        radial-gradient(circle at 90% 8%, rgba(251, 113, 133, 0.08), transparent 26%),
+        var(--bg);
+      color: var(--ink);
+    }
+    button, input, textarea, select { font: inherit; }
+    .panel, .story, .editor, .board, .health {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+    }
+    .eyebrow {
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    h1, h2, h3 { font-family: Fraunces, serif; margin: 0; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+    input, textarea, select {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: #12141a;
+      border-radius: 14px;
+      padding: 12px 14px;
+      color: var(--ink);
+    }
+    textarea { min-height: 120px; resize: vertical; line-height: 1.55; }
+    .btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 11px 16px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn:disabled { opacity: 0.55; cursor: wait; }
+    .btn-accent { background: var(--accent); color: #082018; }
+    .btn-ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+    .btn-danger { background: #3a1820; color: var(--danger); }
+    .app { display: grid; grid-template-columns: 290px 1fr; min-height: 100vh; }
+    .side {
+      padding: 28px 20px;
+      border-right: 1px solid var(--line);
+      background: rgba(16, 17, 20, 0.88);
+    }
+    .brand { margin-bottom: 28px; }
+    .brand h2 { font-size: 30px; }
+    .nav-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      color: var(--ink);
+    }
+    .nav-btn.active { background: var(--accent-soft); }
+    .nav-btn strong { display: block; }
+    .nav-btn span { color: var(--muted); font-size: 13px; }
+    .rename, .connect-box {
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      display: grid;
+      gap: 12px;
+    }
+    .rename .btn, .connect-box .btn { width: 100%; }
+    .note { color: var(--muted); font-size: 13px; min-height: 18px; }
+    .main { padding: 24px; }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .pill {
+      border-radius: 999px;
+      padding: 8px 12px;
+      background: #12141a;
+      border: 1px solid var(--line);
+      font-size: 13px;
+    }
+    .health, .board {
+      border-radius: 18px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      box-shadow: none;
+    }
+    .health { color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .board { display: none; }
+    .board.show { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+    .slot {
+      background: #12141a;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+    .slot strong { display: block; font-size: 18px; }
+    .slot span { color: var(--muted); font-size: 12px; }
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      align-items: center;
+    }
+    .toolbar input, .toolbar select { width: auto; min-width: 160px; }
+    .tabs { display: flex; gap: 8px; }
+    .tab.active { background: var(--accent-soft); border-color: var(--accent); }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+      min-height: calc(100vh - 220px);
+    }
+    .layout.open { grid-template-columns: minmax(280px, 380px) 1fr; }
+    .panel, .editor { border-radius: 24px; padding: 16px; }
+    .editor { display: none; }
+    .layout.open .editor {
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 220px);
+      overflow: hidden;
+    }
+    .editor-scroll { overflow: auto; min-height: 0; flex: 1; }
+    .story {
+      width: 100%;
+      text-align: left;
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 10px;
+      box-shadow: none;
+      color: var(--ink);
+    }
+    .story.active { border-color: var(--accent); background: var(--accent-soft); }
+    .story-open {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      color: inherit;
+      cursor: pointer;
+    }
+    .story h3 { font-size: 18px; margin: 0 0 6px; line-height: 1.35; }
+    .story-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .story-actions .btn { padding: 8px 12px; font-size: 13px; }
+    .meta { color: var(--muted); font-size: 13px; }
+    .my { font-family: "Noto Sans Myanmar", Outfit, sans-serif; }
+    .editor-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .fields { display: grid; gap: 14px; }
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      background: var(--paper);
+      flex: none;
+    }
+    .read-copy { white-space: pre-wrap; line-height: 1.6; margin: 0 0 14px; }
+    .read-label { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+    .empty { color: var(--muted); padding: 28px 8px; line-height: 1.5; }
+    .status-note { margin-top: 12px; color: var(--muted); font-size: 14px; }
+    .status-note a { color: var(--accent); }
+    .photo {
+      width: 100%;
+      max-height: 220px;
+      object-fit: cover;
+      border-radius: 16px;
+      margin-bottom: 14px;
+      background: #12141a;
+    }
+    .preview {
+      white-space: pre-wrap;
+      background: #12141a;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 14px;
+      line-height: 1.55;
+      min-height: 90px;
+    }
+    .boot { padding: 40px 24px; color: var(--muted); }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 10px; }
+    @media (max-width: 900px) {
+      .app, .layout, .layout.open, .board.show { grid-template-columns: 1fr; }
+      .layout.open .editor { max-height: none; }
+      .side { border-right: 0; border-bottom: 1px solid var(--line); }
+      .topbar { align-items: flex-start; flex-direction: column; }
+      .toolbar input, .toolbar select { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="appView">
+    <aside class="side">
+      <div class="brand">
+        <div class="eyebrow">Admin</div>
+        <h2>News Desk</h2>
+      </div>
+      <button class="nav-btn active" data-page="page1">
+        <strong id="page1Nav">Page 1</strong>
+        <span id="page1Count">General news</span>
+      </button>
+      <button class="nav-btn" data-page="page2">
+        <strong id="page2Nav">Page 2</strong>
+        <span id="page2Count">Tech, economy, books, health</span>
+      </button>
+      <div class="rename">
+        <div class="eyebrow">Page names</div>
+        <div>
+          <label for="page1Name">First page</label>
+          <input id="page1Name" maxlength="40">
+        </div>
+        <div>
+          <label for="page2Name">Second page</label>
+          <input id="page2Name" maxlength="40">
+        </div>
+        <button class="btn btn-accent" id="renameBtn">Save names</button>
+        <div class="note" id="renameNote"></div>
+      </div>
+      <div class="connect-box" id="page2ConnectBox">
+        <div class="eyebrow">Page 2 Facebook</div>
+        <div>
+          <label for="facebookPageId2">Page ID</label>
+          <input id="facebookPageId2" inputmode="numeric" placeholder="Facebook Page ID">
+        </div>
+        <button class="btn btn-ghost" id="connectBtn">Save Page 2 ID</button>
+        <div class="note" id="connectNote"></div>
+      </div>
+    </aside>
+    <main class="main">
+      <div class="topbar">
+        <div>
+          <div class="eyebrow" id="pageEyebrow">Page 1</div>
+          <h2 id="pageTitle">Waiting drafts</h2>
+        </div>
+        <div class="pills">
+          <div class="pill" id="modePill">Check mode</div>
+          <div class="pill" id="connectPill">Page ready</div>
+          <div class="pill" id="updatedPill">Updated just now</div>
+          <button class="btn btn-ghost" id="modeBtn">Switch mode</button>
+          <button class="btn btn-accent" id="publishAllBtn">Publish all</button>
+          <button class="btn btn-ghost" id="thinkBtn">Run think tank</button>
+        </div>
+      </div>
+      <div class="health" id="healthBox">Collector status will appear here.</div>
+      <div class="board" id="page2Board"></div>
+      <div class="toolbar">
+        <div class="tabs">
+          <button class="btn btn-ghost tab active" data-view="queue">Queue</button>
+          <button class="btn btn-ghost tab" data-view="history">History</button>
+        </div>
+        <input id="searchBox" placeholder="Search drafts">
+        <select id="laneFilter">
+          <option value="">All lanes</option>
+        </select>
+        <button class="btn btn-danger" id="bulkBtn">Reject old opinion</button>
+      </div>
+      <div class="layout">
+        <section class="panel" id="queue"><div class="boot">Opening the desk...</div></section>
+        <section class="editor" id="editor"></section>
+      </div>
+      <div class="hint">Click a title to review the post. Publish, Reject, and Edit sit beside each title. Publish all posts every waiting draft on this page. J/K move between posts.</div>
+    </main>
+  </div>
+
+  <script>
+    const API = location.pathname.replace(/\/$/, "") + "/api";
+    const PAGE2_SLOTS = [
+      { lane: "tech", need: 2, label: "Tech" },
+      { lane: "economy", need: 2, label: "Economy" },
+      { lane: "books", need: 1, label: "Books" },
+      { lane: "health", need: 1, label: "Health" },
+      { lane: "parenting", need: 1, label: "Parenting" }
+    ];
+    const state = {
+      page: "page1",
+      view: "queue",
+      stories: [],
+      history: [],
+      selected: null,
+      desk: null,
+      busy: false,
+      dirty: false,
+      editing: false,
+      query: "",
+      lane: "",
+      updatedAt: 0
+    };
+
+    async function api(action, extra) {
+      const res = await fetch(API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign({ action: action }, extra || {}))
+      });
+      let data = {};
+      try { data = await res.json(); } catch (error) { throw new Error("The desk did not return a readable reply."); }
+      if (!res.ok || data.ok === false) throw new Error(data.error || "Request failed");
+      return data;
+    }
+
+    function pageName(page) {
+      const desk = state.desk || {};
+      if (page === "page2") return desk.page2Name || "Page 2";
+      return desk.page1Name || "Page 1";
+    }
+
+    function pageOf(story) {
+      return story && story.page === "page2" ? "page2" : "page1";
+    }
+
+    function matchesFilters(story) {
+      const lane = String(story.lane || "news");
+      if (state.lane && lane !== state.lane) return false;
+      const q = state.query.trim().toLowerCase();
+      if (!q) return true;
+      const hay = [story.headline_my, story.title, story.source, story.lane, story.body_my, story.facebook_my].join(" ").toLowerCase();
+      return hay.indexOf(q) >= 0;
+    }
+
+    function visibleStories() {
+      const source = state.view === "history" ? state.history : state.stories;
+      return source.filter(function (story) {
+        return pageOf(story) === state.page && matchesFilters(story);
+      });
+    }
+
+    function pageConnected() {
+      const desk = state.desk || {};
+      return state.page === "page2" ? Boolean(desk.page2Connected) : Boolean(desk.page1Connected);
+    }
+
+    function thinkBusy() {
+      const busy = String((state.desk && state.desk.thinkTankBusy) || "");
+      if (busy.indexOf("on:") !== 0) return false;
+      const at = Date.parse(busy.slice(3));
+      return Number.isFinite(at) && Date.now() - at < 25 * 60 * 1000;
+    }
+
+    function confirmLeave() {
+      if (!state.dirty) return true;
+      return confirm("You have unsaved edits. Leave this draft anyway?");
+    }
+
+    function markClean() {
+      state.dirty = false;
+    }
+
+    function currentEditorValues() {
+      const story = state.selected || {};
+      const headline = document.getElementById("headline");
+      const body = document.getElementById("body");
+      const facebook = document.getElementById("facebook");
+      return {
+        headline_my: headline ? headline.value : (story.headline_my || ""),
+        body_my: body ? body.value : (story.body_my || ""),
+        facebook_my: facebook ? facebook.value : (story.facebook_my || "")
+      };
+    }
+
+    function renderLaneFilter() {
+      const select = document.getElementById("laneFilter");
+      const lanes = {};
+      state.stories.concat(state.history).forEach(function (story) {
+        if (pageOf(story) === state.page) lanes[story.lane || "news"] = true;
+      });
+      const current = state.lane;
+      select.innerHTML = '<option value="">All lanes</option>' + Object.keys(lanes).sort().map(function (lane) {
+        return '<option value="' + escapeAttr(lane) + '"' + (lane === current ? " selected" : "") + ">" + escapeHtml(lane) + "</option>";
+      }).join("");
+    }
+
+    function renderQueue() {
+      const queue = document.getElementById("queue");
+      const items = visibleStories();
+      if (!items.length) {
+        queue.innerHTML = '<div class="empty">' + (state.view === "history" ? "No history on this page yet." : "No drafts waiting on this page.") + "</div>";
+        return;
+      }
+      const publishDisabled = pageConnected() ? "" : " disabled";
+      queue.innerHTML = items.map(function (story) {
+        const active = state.selected && state.selected.id === story.id ? " active" : "";
+        const status = state.view === "history" ? " · " + escapeHtml(story.status || "") : "";
+        const actions = state.view === "history" ? "" :
+          '<div class="story-actions">' +
+          '<button class="btn btn-accent" data-publish="' + story.id + '"' + publishDisabled + ">Publish</button>" +
+          '<button class="btn btn-danger" data-reject="' + story.id + '">Reject</button>' +
+          '<button class="btn btn-ghost" data-edit="' + story.id + '">Edit</button>' +
+          "</div>";
+        return '<div class="story' + active + '"><button class="story-open" data-id="' + story.id + '"><div class="meta">' +
+          escapeHtml(story.lane || "news") + " · " + escapeHtml(story.source || "") + status + '</div><h3 class="my">' +
+          escapeHtml(story.headline_my || story.title || "Untitled") + "</h3></button>" + actions + "</div>";
+      }).join("");
+    }
+
+    function renderEditor() {
+      const layout = document.querySelector(".layout");
+      const editor = document.getElementById("editor");
+      const story = state.selected;
+      if (!story) {
+        layout.classList.remove("open");
+        editor.innerHTML = "";
+        return;
+      }
+      layout.classList.add("open");
+      const photo = story.image_url && String(story.image_url).indexOf("http") === 0
+        ? '<img class="photo" src="' + escapeAttr(story.image_url) + '" alt="">'
+        : "";
+      const sourceLink = story.url
+        ? '<a href="' + escapeAttr(story.url) + '" target="_blank" rel="noreferrer">Open source</a>'
+        : "";
+      const historyView = state.view === "history" || story.status !== "pending_review";
+      const publishDisabled = pageConnected() ? "" : " disabled";
+      const preview = story.facebook_my || [story.headline_my, story.body_my, story.source, story.url].filter(Boolean).join("\n\n");
+      const reading =
+        '<div class="read-label">Post</div>' +
+        '<p class="read-copy my">' + escapeHtml(story.body_my || "") + "</p>" +
+        '<div class="read-label">Facebook caption</div>' +
+        '<div class="preview my" id="captionPreview">' + escapeHtml(preview) + "</div>";
+      const editing =
+        '<div class="fields">' +
+        '<div><label>Headline</label><input id="headline" class="my" value="' + escapeAttr(story.headline_my || "") + '"></div>' +
+        '<div><label>Body</label><textarea id="body" class="my">' + escapeHtml(story.body_my || "") + "</textarea></div>" +
+        '<div><label>Facebook caption</label><textarea id="facebook">' + escapeHtml(story.facebook_my || "") + "</textarea></div>" +
+        '<div><label>Caption preview</label><div class="preview my" id="captionPreview">' + escapeHtml(preview) + "</div></div>" +
+        "</div>";
+      editor.innerHTML =
+        '<div class="editor-scroll">' +
+        photo +
+        '<div class="editor-head"><div><div class="eyebrow">' + escapeHtml(pageName(pageOf(story))) +
+        " · " + escapeHtml(story.lane || "news") + '</div><h2 class="my">' + escapeHtml(story.headline_my || story.title || "") +
+        '</h2></div><div class="meta">' + escapeHtml(story.source || "") + (story.status ? " · " + escapeHtml(story.status) : "") + "</div></div>" +
+        (historyView || !state.editing ? reading : editing) +
+        '<div class="status-note" id="editorNote">' + escapeHtml(story.error || "") + (story.error && sourceLink ? " · " : "") + sourceLink + "</div>" +
+        "</div>" +
+        (historyView
+          ? '<div class="actions"><button class="btn btn-ghost" id="closeBtn">Close</button></div>'
+          : '<div class="actions">' +
+            '<button class="btn btn-accent" id="publishBtn"' + publishDisabled + ">Publish</button>" +
+            '<button class="btn btn-danger" id="rejectBtn">Reject</button>' +
+            (state.editing
+              ? '<button class="btn btn-ghost" id="saveBtn">Save edit</button>'
+              : '<button class="btn btn-ghost" id="editBtn">Edit</button>') +
+            '<button class="btn btn-ghost" id="closeBtn">Close</button>' +
+            "</div>");
+    }
+
+    function renderBoard() {
+      const board = document.getElementById("page2Board");
+      const desk = state.desk || {};
+      if (state.page !== "page2") {
+        board.classList.remove("show");
+        board.innerHTML = "";
+        return;
+      }
+      const counts = desk.page2Today || {};
+      board.classList.add("show");
+      board.innerHTML = PAGE2_SLOTS.map(function (slot) {
+        const have = Number(counts[slot.lane] || 0);
+        return '<div class="slot"><span>' + slot.label + '</span><strong>' + have + " / " + slot.need + "</strong></div>";
+      }).join("");
+    }
+
+    function renderHealth() {
+      const desk = state.desk || {};
+      const last = desk.collectorLastAt ? formatWhen(desk.collectorLastAt) : "not recorded yet";
+      const failed = desk.collectorFailedFeeds ? " Failed feeds: " + desk.collectorFailedFeeds + "." : "";
+      const cleaned = desk.collectorCleaned ? " Removed " + desk.collectorCleaned + " old collected stories." : "";
+      document.getElementById("healthBox").textContent =
+        "Collector last finished " + last +
+        (desk.collectorLastStatus ? " · " + desk.collectorLastStatus : "") +
+        (desk.collectorSaved ? " · saved " + desk.collectorSaved + " stories" : "") +
+        "." + failed + cleaned +
+        (thinkBusy() ? " Think tank is reading the institutes." : "");
+    }
+
+    function formatWhen(value) {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return value;
+      return date.toLocaleString("en-GB", { timeZone: "Asia/Yangon", hour12: false });
+    }
+
+    function renderDesk() {
+      const desk = state.desk || {};
+      document.getElementById("page1Nav").textContent = pageName("page1");
+      document.getElementById("page2Nav").textContent = pageName("page2");
+      document.getElementById("page1Count").textContent = (desk.page1Waiting || 0) + " waiting";
+      document.getElementById("page2Count").textContent = (desk.page2Waiting || 0) + " waiting";
+      document.getElementById("pageEyebrow").textContent = pageName(state.page);
+      document.getElementById("pageTitle").textContent = state.view === "history"
+        ? "Published and rejected"
+        : (state.page === "page2" ? "Tech, economy, books, health, parenting" : "General news");
+      document.getElementById("modePill").textContent = desk.publishMode === "auto" ? "Auto mode" : "Check mode";
+      document.getElementById("connectPill").textContent = pageConnected() ? "Facebook connected" : "Facebook not connected";
+      document.getElementById("updatedPill").textContent = state.updatedAt ? "Updated " + formatWhen(state.updatedAt) : "Updated just now";
+      document.getElementById("thinkBtn").textContent = thinkBusy() ? "Think tank running..." : "Run think tank";
+      document.getElementById("thinkBtn").disabled = thinkBusy();
+      document.getElementById("bulkBtn").style.display = state.page === "page1" && state.view === "queue" ? "" : "none";
+      const waitingHere = state.stories.filter(function (story) { return pageOf(story) === state.page; }).length;
+      document.getElementById("publishAllBtn").style.display = state.view === "queue" ? "" : "none";
+      document.getElementById("publishAllBtn").disabled = state.busy || !pageConnected() || waitingHere === 0;
+      document.getElementById("publishAllBtn").textContent = waitingHere ? "Publish all (" + waitingHere + ")" : "Publish all";
+      document.getElementById("page2ConnectBox").style.display = state.page === "page2" ? "grid" : "none";
+      if (document.activeElement !== document.getElementById("page1Name")) {
+        document.getElementById("page1Name").value = pageName("page1");
+      }
+      if (document.activeElement !== document.getElementById("page2Name")) {
+        document.getElementById("page2Name").value = pageName("page2");
+      }
+      document.querySelectorAll(".nav-btn").forEach(function (btn) {
+        btn.classList.toggle("active", btn.dataset.page === state.page);
+      });
+      document.querySelectorAll(".tab").forEach(function (btn) {
+        btn.classList.toggle("active", btn.dataset.view === state.view);
+      });
+      renderLaneFilter();
+      renderHealth();
+      renderBoard();
+      renderQueue();
+      if (!state.dirty) renderEditor();
+      else document.querySelector(".layout").classList.toggle("open", Boolean(state.selected));
+    }
+
+    function applyDesk(data) {
+      state.desk = data.desk || state.desk;
+      state.stories = data.stories || [];
+      state.history = data.history || [];
+      state.updatedAt = Date.now();
+      if (state.selected) {
+        const pool = state.view === "history" ? state.history : state.stories;
+        state.selected = pool.find(function (story) { return story.id === state.selected.id; }) || null;
+        if (!state.selected) markClean();
+      }
+      renderDesk();
+    }
+
+    async function refresh() {
+      const data = await api("desk");
+      applyDesk(data);
+    }
+
+    function escapeHtml(value) {
+      return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function escapeAttr(value) {
+      return escapeHtml(value).replace(/"/g, "&quot;");
+    }
+
+    function selectStory(id, editing) {
+      if (!confirmLeave()) return;
+      const pool = state.view === "history" ? state.history : state.stories;
+      state.selected = pool.find(function (story) { return String(story.id) === String(id); }) || null;
+      state.editing = Boolean(editing) && state.view !== "history";
+      markClean();
+      renderDesk();
+    }
+
+    function findStory(id) {
+      return state.stories.find(function (story) { return String(story.id) === String(id); }) || null;
+    }
+
+    function dropWaiting(story) {
+      state.stories = state.stories.filter(function (row) { return row.id !== story.id; });
+      if (state.selected && state.selected.id === story.id) {
+        state.selected = null;
+        state.editing = false;
+        markClean();
+      }
+      if (state.desk) {
+        if (pageOf(story) === "page2") state.desk.page2Waiting = Math.max(0, (state.desk.page2Waiting || 1) - 1);
+        else state.desk.page1Waiting = Math.max(0, (state.desk.page1Waiting || 1) - 1);
+      }
+    }
+
+    async function rejectStory(story) {
+      if (!confirm("Reject this draft?")) return false;
+      await api("reject", { id: story.id });
+      state.history.unshift(Object.assign({}, story, { status: "rejected" }));
+      dropWaiting(story);
+      renderDesk();
+      return true;
+    }
+
+    async function publishStory(story) {
+      if (!pageConnected()) throw new Error(pageName(state.page) + " is not connected yet.");
+      if (!confirm("Publish this draft to " + pageName(state.page) + "?")) return false;
+      if (state.selected && state.selected.id === story.id && state.dirty) {
+        const values = currentEditorValues();
+        await api("edit", Object.assign({ id: story.id }, values));
+        story.headline_my = values.headline_my;
+        story.body_my = values.body_my;
+        story.facebook_my = values.facebook_my;
+        markClean();
+      }
+      await api("publish", { id: story.id });
+      state.history.unshift(Object.assign({}, story, { status: "published" }));
+      dropWaiting(story);
+      renderDesk();
+      return true;
+    }
+
+    function moveSelection(step) {
+      const items = visibleStories();
+      if (!items.length) return;
+      const index = items.findIndex(function (story) { return state.selected && story.id === state.selected.id; });
+      const next = items[Math.max(0, Math.min(items.length - 1, (index < 0 ? 0 : index + step)))];
+      if (next) selectStory(next.id);
+    }
+
+    document.querySelectorAll(".nav-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        if (!confirmLeave()) return;
+        state.page = btn.dataset.page;
+        state.selected = null;
+        state.editing = false;
+        state.lane = "";
+        markClean();
+        renderDesk();
+      });
+    });
+
+    document.querySelectorAll(".tab").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        if (!confirmLeave()) return;
+        state.view = btn.dataset.view;
+        state.selected = null;
+        state.editing = false;
+        markClean();
+        renderDesk();
+      });
+    });
+
+    document.getElementById("searchBox").addEventListener("input", function () {
+      state.query = this.value;
+      renderQueue();
+    });
+
+    document.getElementById("laneFilter").addEventListener("change", function () {
+      state.lane = this.value;
+      renderQueue();
+    });
+
+    document.getElementById("queue").addEventListener("click", async function (event) {
+      const publishBtn = event.target.closest("[data-publish]");
+      const rejectBtn = event.target.closest("[data-reject]");
+      const editBtn = event.target.closest("[data-edit]");
+      const openBtn = event.target.closest("[data-id]");
+      if (state.busy) return;
+      try {
+        if (publishBtn) {
+          const story = findStory(publishBtn.dataset.publish);
+          if (!story) return;
+          state.busy = true;
+          await publishStory(story);
+          return;
+        }
+        if (rejectBtn) {
+          const story = findStory(rejectBtn.dataset.reject);
+          if (!story) return;
+          state.busy = true;
+          await rejectStory(story);
+          return;
+        }
+        if (editBtn) {
+          selectStory(editBtn.dataset.edit, true);
+          return;
+        }
+        if (openBtn) selectStory(openBtn.dataset.id);
+      } catch (error) {
+        alert(error.message);
+      } finally {
+        state.busy = false;
+      }
+    });
+
+    document.getElementById("editor").addEventListener("input", function (event) {
+      if (["headline", "body", "facebook"].indexOf(event.target.id) >= 0) {
+        state.dirty = true;
+        const preview = document.getElementById("captionPreview");
+        if (preview) preview.textContent = document.getElementById("facebook").value;
+      }
+    });
+
+    document.getElementById("editor").addEventListener("click", async function (event) {
+      const story = state.selected;
+      if (!story || state.busy) return;
+      const note = document.getElementById("editorNote");
+      try {
+        if (event.target.id === "closeBtn") {
+          if (!confirmLeave()) return;
+          state.selected = null;
+          state.editing = false;
+          markClean();
+          renderDesk();
+          return;
+        }
+        if (event.target.id === "editBtn") {
+          state.editing = true;
+          renderDesk();
+          return;
+        }
+        if (event.target.id === "saveBtn") {
+          state.busy = true;
+          const values = currentEditorValues();
+          await api("edit", Object.assign({ id: story.id }, values));
+          story.headline_my = values.headline_my;
+          story.body_my = values.body_my;
+          story.facebook_my = values.facebook_my;
+          state.editing = false;
+          markClean();
+          renderDesk();
+          const savedNote = document.getElementById("editorNote");
+          if (savedNote) savedNote.textContent = "Edit saved.";
+        }
+        if (event.target.id === "rejectBtn") {
+          state.busy = true;
+          await rejectStory(story);
+        }
+        if (event.target.id === "publishBtn") {
+          state.busy = true;
+          await publishStory(story);
+        }
+      } catch (error) {
+        if (note) note.textContent = error.message;
+      }
+      state.busy = false;
+    });
+
+    document.getElementById("renameBtn").addEventListener("click", async function () {
+      const note = document.getElementById("renameNote");
+      note.textContent = "";
+      this.disabled = true;
+      try {
+        const page1Name = document.getElementById("page1Name").value;
+        const page2Name = document.getElementById("page2Name").value;
+        await api("rename", { page1Name: page1Name, page2Name: page2Name });
+        if (state.desk) {
+          state.desk.page1Name = page1Name.trim();
+          state.desk.page2Name = page2Name.trim();
+        }
+        renderDesk();
+        note.textContent = "Names saved.";
+      } catch (error) {
+        note.textContent = error.message;
+      }
+      this.disabled = false;
+    });
+
+    document.getElementById("connectBtn").addEventListener("click", async function () {
+      const note = document.getElementById("connectNote");
+      note.textContent = "";
+      this.disabled = true;
+      try {
+        const facebookPageId2 = document.getElementById("facebookPageId2").value.trim();
+        const data = await api("connect", { facebookPageId2: facebookPageId2 });
+        if (state.desk) state.desk.page2Connected = Boolean(data.page2Connected);
+        renderDesk();
+        note.textContent = data.page2Connected ? "Page 2 Facebook ID saved." : "Page 2 ID cleared.";
+      } catch (error) {
+        note.textContent = error.message;
+      }
+      this.disabled = false;
+    });
+
+    document.getElementById("modeBtn").addEventListener("click", async function () {
+      const next = state.desk && state.desk.publishMode === "auto" ? "check" : "auto";
+      if (next === "auto" && !confirm("Switch to Auto mode? New drafts can publish without review.")) return;
+      this.disabled = true;
+      try {
+        await api("mode", { mode: next });
+        if (state.desk) state.desk.publishMode = next;
+        renderDesk();
+      } catch (error) {
+        alert(error.message);
+      }
+      this.disabled = false;
+    });
+
+    document.getElementById("thinkBtn").addEventListener("click", async function () {
+      this.disabled = true;
+      this.textContent = "Starting...";
+      try {
+        await api("think");
+        if (state.desk) state.desk.thinkTankBusy = "on";
+        renderDesk();
+      } catch (error) {
+        alert(error.message);
+        this.disabled = false;
+        this.textContent = "Run think tank";
+      }
+    });
+
+    document.getElementById("publishAllBtn").addEventListener("click", async function () {
+      const waiting = state.stories.filter(function (story) { return pageOf(story) === state.page; });
+      if (!waiting.length) return;
+      if (!pageConnected()) {
+        alert(pageName(state.page) + " is not connected yet.");
+        return;
+      }
+      if (!confirm("Publish all " + waiting.length + " waiting drafts to " + pageName(state.page) + "?")) return;
+      state.busy = true;
+      this.disabled = true;
+      let published = 0;
+      const failed = [];
+      for (let i = 0; i < waiting.length; i += 1) {
+        const story = waiting[i];
+        try {
+          if (state.selected && state.selected.id === story.id && state.dirty) {
+            const values = currentEditorValues();
+            await api("edit", Object.assign({ id: story.id }, values));
+            story.headline_my = values.headline_my;
+            story.body_my = values.body_my;
+            story.facebook_my = values.facebook_my;
+            markClean();
+          }
+          await api("publish", { id: story.id });
+          state.history.unshift(Object.assign({}, story, { status: "published" }));
+          dropWaiting(story);
+          published += 1;
+        } catch (error) {
+          failed.push((story.headline_my || story.title || "Untitled") + ": " + error.message);
+        }
+      }
+      state.busy = false;
+      renderDesk();
+      alert(published + " published" + (failed.length ? ". " + failed.length + " failed.\n" + failed.join("\n") : "."));
+    });
+
+    document.getElementById("bulkBtn").addEventListener("click", async function () {
+      if (!confirm("Reject opinion drafts that have been waiting since before today?")) return;
+      this.disabled = true;
+      try {
+        const data = await api("bulk");
+        await refresh();
+        alert((data.rejected || 0) + " old opinion drafts rejected.");
+      } catch (error) {
+        alert(error.message);
+      }
+      this.disabled = false;
+    });
+
+    document.addEventListener("keydown", function (event) {
+      const tag = (event.target && event.target.tagName) || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (event.key === "j" || event.key === "J") moveSelection(1);
+      if (event.key === "k" || event.key === "K") moveSelection(-1);
+      if ((event.key === "s" || event.key === "S") && document.getElementById("saveBtn")) document.getElementById("saveBtn").click();
+      if ((event.key === "r" || event.key === "R") && document.getElementById("rejectBtn")) document.getElementById("rejectBtn").click();
+    });
+
+    window.addEventListener("beforeunload", function (event) {
+      if (!state.dirty) return;
+      event.preventDefault();
+      event.returnValue = "";
+    });
+
+    setInterval(function () {
+      if (state.busy || state.dirty) return;
+      refresh().catch(function () {});
+    }, 20000);
+
+    refresh().catch(function (error) {
+      document.getElementById("queue").innerHTML = '<div class="empty">' + escapeHtml(error.message) + "</div>";
+    });
+  </script>
+</body>
+</html>
