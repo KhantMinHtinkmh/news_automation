@@ -1,7 +1,13 @@
 # News Desk admin
 
-Private web desk for Page 1 and Page 2. It is served from n8n and uses the existing News Desk tables. Telegram stays in place.
+Web desk for Page 1 and Page 2. It is served from n8n and uses the existing News Desk tables. Telegram stays in place.
 
 Live page: https://khantmh.app.n8n.cloud/webhook/news-desk
 
-Sign in with the `adminPassword` value in News Desk Config. Page 2 stays unpublished until `facebookPageId2` is set.
+The desk opens without a password. Page names can be changed in the sidebar. Page 2 stays unpublished until `facebookPageId2` is set.
+
+The queue shows waiting drafts only. History lists recent published and rejected drafts, including a Facebook error when a post failed. Search and lane filters apply to the current page. Page 2 shows today's lane counts against the daily board. Collector health shows the last run, saved stories, failed feeds, and cleaned collected rows.
+
+The post panel stays closed until a draft is clicked. The opened post shows the finished rewrite, with Publish and Reject at the bottom. Edit fields stay hidden unless Edit is chosen. Save, reject, rename, and mode changes update the desk immediately. The page refreshes every 20 seconds unless a draft has unsaved edits. Auto mode asks for confirmation. Think tank starts in the background. J/K move between drafts, S saves, and R rejects.
+
+`desk.html` is the page. `gate.js` is the API gate. `python3 admin/build_workflow.py` copies those files into `workflow.ts`.
