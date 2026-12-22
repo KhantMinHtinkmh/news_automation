@@ -148,7 +148,13 @@
     .layout.open { grid-template-columns: minmax(280px, 380px) 1fr; }
     .panel, .editor { border-radius: 24px; padding: 16px; }
     .editor { display: none; }
-    .layout.open .editor { display: flex; flex-direction: column; }
+    .layout.open .editor {
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 220px);
+      overflow: hidden;
+    }
+    .editor-scroll { overflow: auto; min-height: 0; flex: 1; }
     .story {
       width: 100%;
       text-align: left;
@@ -169,11 +175,11 @@
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
-      margin-top: auto;
+      margin-top: 16px;
       padding-top: 16px;
-      position: sticky;
-      bottom: 0;
+      border-top: 1px solid var(--line);
       background: var(--paper);
+      flex: none;
     }
     .read-copy { white-space: pre-wrap; line-height: 1.6; margin: 0 0 14px; }
     .read-label { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
@@ -201,6 +207,7 @@
     .hint { color: var(--muted); font-size: 12px; margin-top: 10px; }
     @media (max-width: 900px) {
       .app, .layout, .layout.open, .board.show { grid-template-columns: 1fr; }
+      .layout.open .editor { max-height: none; }
       .side { border-right: 0; border-bottom: 1px solid var(--line); }
       .topbar { align-items: flex-start; flex-direction: column; }
       .toolbar input, .toolbar select { width: 100%; }
@@ -435,12 +442,14 @@
         '<div><label>Caption preview</label><div class="preview my" id="captionPreview">' + escapeHtml(preview) + "</div></div>" +
         "</div>";
       editor.innerHTML =
+        '<div class="editor-scroll">' +
         photo +
         '<div class="editor-head"><div><div class="eyebrow">' + escapeHtml(pageName(pageOf(story))) +
         " · " + escapeHtml(story.lane || "news") + '</div><h2 class="my">' + escapeHtml(story.headline_my || story.title || "") +
         '</h2></div><div class="meta">' + escapeHtml(story.source || "") + (story.status ? " · " + escapeHtml(story.status) : "") + "</div></div>" +
         (historyView || !state.editing ? reading : editing) +
         '<div class="status-note" id="editorNote">' + escapeHtml(story.error || "") + (story.error && sourceLink ? " · " : "") + sourceLink + "</div>" +
+        "</div>" +
         (historyView
           ? '<div class="actions"><button class="btn btn-ghost" id="closeBtn">Close</button></div>'
           : '<div class="actions">' +
