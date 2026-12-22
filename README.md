@@ -19,7 +19,7 @@ Myanmar news is never covered. That includes politics, the economy, and every ot
 
 ## The desks
 
-Times are Asia/Yangon. Each clock sends drafts to Telegram. In check mode, Facebook posts when someone taps Publish. In auto mode, Facebook posts each new draft after it arrives in Telegram.
+Times are Asia/Yangon. Each clock sends drafts to Telegram. In check mode, Facebook posts when someone taps Publish. In auto mode, Facebook posts each new draft after it arrives in Telegram, and `/auto` also posts the drafts already waiting.
 
 | Time | Desk | Drafts |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ Opinion comes only from CNN, The New York Times, Al Jazeera, and The Wall Street
 
 The think-tank desk has no clock. It runs only when a desk chat sends `/think` to the bot. The bot answers that chat, reads the institutes, and sends up to 4 drafts. `thinkTankDrafts` is 4. A second `/think` while a run is still going is refused for 25 minutes. The rewrite keeps the institute's argument as the supplied text states it, and it does not add a recommendation the text does not make. Think-tank drafts follow the same publish mode as the other desks.
 
-Send `/auto` in a desk chat to turn auto publish on. From that point, every new draft is still sent to Telegram, and the desk posts it to Facebook without waiting for Publish or Reject. Drafts already waiting stay waiting until someone taps Publish or Reject. Send `/check` to wait for Publish or Reject again. Only the two desk chats can change the mode. A Myanmar story is still not posted. If Facebook refuses an auto post, the draft stays waiting and the Telegram message shows the error.
+Send `/auto` in a desk chat to turn auto publish on. The desk then posts the drafts already waiting, marks each of those Telegram messages published, and removes the buttons. From that point, every new draft is still sent to Telegram, and the desk posts it to Facebook without waiting for Publish or Reject. The Telegram message is then marked published and the buttons are removed. Send `/check` to wait for Publish or Reject again. Only the two desk chats can change the mode. A Myanmar story is still not posted, and it stays waiting. If Facebook refuses an auto post, the draft stays waiting and the Telegram message shows the error, with Publish and Reject still on it.
 
 The collector, the daily slots, the think-tank desk, the worker, and the Telegram desk run together. Each clock starts the rewrite itself, so the Telegram drafts go out at that time. The worker's 15-minute run only catches a story a clock left behind.
 
@@ -71,7 +71,7 @@ Edit **News Desk Config**:
 | `maxDraftsPerRun` | How many stories the worker rewrites each run. It is 4, so one clock finishes in one run. |
 | `thinkTankBusy` | `off` when the think-tank desk is idle. A run writes `on:` and the start time. |
 | `thinkTankDrafts` | How many think-tank drafts one `/think` sends. It is 4. |
-| `publishMode` | `check` waits for Publish or Reject. `auto` posts each new draft after it is sent to Telegram. It is `check`. |
+| `publishMode` | `check` waits for Publish or Reject. `auto` posts each new draft after it is sent to Telegram. `/auto` also posts the drafts already waiting. It is `check`. |
 | `deskName` | The name used for the desk. |
 
 Connect these credentials on the nodes that already ask for them:
@@ -79,7 +79,7 @@ Connect these credentials on the nodes that already ask for them:
 | Credential | Nodes |
 | --- | --- |
 | Telegram Bot | Telegram trigger, Send To Desk, Answer Callback, Edit With Buttons, Edit Without Buttons |
-| Facebook Graph API | Post With Photo, Post Text, Auto Post Photo, and Auto Post Text. The saved credential is the Page login for Ai နည်းပညာမျှဝေရာ, replaced on 22 Dec 2026. |
+| Facebook Graph API | Post With Photo, Post Text, Auto Post Photo, Auto Post Text, Waiting Post Photo, and Waiting Post Text. The saved credential is the Page login for Ai နည်းပညာမျှဝေရာ, replaced on 22 Dec 2026. |
 
 Write Draft uses Gemini 2.5 Flash through the workspace gateway credits.
 
@@ -101,7 +101,7 @@ BBC Burmese, The Irrawaddy, Myanmar Now, and DVB stay off because the desk does 
 
 ## Editing a draft
 
-The Telegram message has Reject and Publish. To rewrite it, reply to that message. Send `/think` in a desk chat to start the think-tank desk. Send `/auto` to post new drafts without a tap, and `/check` to wait for Publish or Reject again. Put the new headline on the first line, leave one blank line, then write the body. A reply that is only a body replaces the body and keeps the headline. A tap or a reply in one desk chat updates the same draft in every desk chat. Publish sends the draft to the Facebook Page. `facebookPosting` is `on`. The Facebook Graph account was replaced on 22 Dec 2026, and n8n confirmed that login is the Page. If Publish fails, the Telegram message shows the post error and the draft stays waiting so Publish can be tapped again.
+The Telegram message has Reject and Publish. To rewrite it, reply to that message. Send `/think` in a desk chat to start the think-tank desk. Send `/auto` to post the drafts already waiting and every new draft without a tap, and `/check` to wait for Publish or Reject again. Put the new headline on the first line, leave one blank line, then write the body. A reply that is only a body replaces the body and keeps the headline. A tap or a reply in one desk chat updates the same draft in every desk chat. Publish sends the draft to the Facebook Page. `facebookPosting` is `on`. The Facebook Graph account was replaced on 22 Dec 2026, and n8n confirmed that login is the Page. If Publish fails, the Telegram message shows the post error and the draft stays waiting so Publish can be tapped again.
 
 ## Photo cleanup
 
