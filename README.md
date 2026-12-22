@@ -12,7 +12,7 @@ The live desk is in the personal project on [khantmh.app.n8n.cloud](https://khan
 | News Desk - Telegram and Facebook | Approve, reject, edit, or publish from Telegram | [Open](https://khantmh.app.n8n.cloud/workflow/uz4TFlgKKyQUxbve) |
 | News Desk - Photo Cleanup Authorization | Checks a one-time photo token | [Open](https://khantmh.app.n8n.cloud/workflow/RmiCnFJXSKuG85vk) |
 
-The workflows are paused. Nothing is collected or sent until they are turned on again. The worker uses n8n gateway credits and Gemini 2.5 Flash. It rewrites in the Hugo Verity Burmese voice. English names, places, and organizations stay in English. When the article has a photo, that photo arrives just above the draft. Approve, Reject, and Publish are on the text. Publish posts the draft to the Facebook Page once that Page credential and `facebookPageId` are saved.
+The collector, the daily slots, the worker, and the Telegram desk are on. The worker uses n8n gateway credits and Gemini 2.5 Flash. It rewrites in the Hugo Verity Burmese voice. English names, places, and organizations stay in English. When the article has a photo, that photo arrives just above the draft. Each draft goes to every chat in `telegramChatId`. Approve, Reject, and Publish are on the text. A tap or a reply in one desk chat updates the message in every desk chat. `facebookPageId` is `113106843568906`, the Page Ai နည်းပညာမျှဝေရာ. The Facebook Graph account credential was replaced on 22 Dec 2026, and n8n confirmed that login is the Page. The desk is published with that credential. `facebookPosting` is `on`. A Publish tap posts the draft to the Page. A failed Publish keeps the draft waiting and shows the post error on Telegram.
 
 Myanmar news is never covered. That includes politics, the economy, and every other Myanmar story. BBC Burmese, The Irrawaddy, Myanmar Now, and DVB are turned off. If a Myanmar story still arrives on another wire, the collector drops it. If one reaches the writer, the draft is not sent. Approve and reply-edit refuse a Myanmar story that is already on the desk.
 
@@ -34,7 +34,7 @@ Opinion comes only from CNN, The New York Times, Al Jazeera, and The Wall Street
 
 International think-tank pages are the fourth desk. They are not built yet.
 
-Turn on the collector, the daily slots, the worker, and the Telegram desk together. Each clock starts the rewrite itself, so the Telegram drafts go out at that time. The worker's 15-minute run only catches a story a clock left behind.
+The collector, the daily slots, the worker, and the Telegram desk run together. Each clock starts the rewrite itself, so the Telegram drafts go out at that time. The worker's 15-minute run only catches a story a clock left behind.
 
 The queue is in n8n data tables in that same project:
 
@@ -60,8 +60,9 @@ Edit **News Desk Config**:
 
 | Key | What to put there |
 | --- | --- |
-| `telegramChatId` | The chat that should receive drafts. Send any message to the bot, then copy `message.chat.id`. |
-| `facebookPageId` | The Facebook Page id that should receive published posts. |
+| `telegramChatId` | The chats that should receive drafts, separated by commas. Send any message to the bot, then copy `message.chat.id`. |
+| `facebookPageId` | The Facebook Page id that should receive published posts. It is `113106843568906`, the Page Ai နည်းပညာမျှဝေရာ. |
+| `facebookPosting` | `on` only after the Page token is saved in the Facebook credential. It is `on`. The Facebook Graph account was replaced on 22 Dec 2026, and that login is the Page. |
 | `lookbackHours` | How far back the collector looks. The workflow currently uses 24 hours. |
 | `maxPerFeed` | How many stories to keep from each wire. The workflow currently keeps 4. |
 | `maxDraftsPerRun` | How many stories the worker rewrites each run. It is 4, so one clock finishes in one run. |
@@ -72,7 +73,7 @@ Connect these credentials on the nodes that already ask for them:
 | Credential | Nodes |
 | --- | --- |
 | Telegram Bot | Telegram trigger, Send To Desk, Answer Callback, Edit With Buttons, Edit Without Buttons |
-| Facebook Graph API | Post With Photo and Post Text. Not connected yet. Add it on those nodes, then put the Page id in `facebookPageId`. |
+| Facebook Graph API | Post With Photo and Post Text. The saved credential is the Page login for Ai နည်းပညာမျှဝေရာ, replaced on 22 Dec 2026. |
 
 Write Draft uses Gemini 2.5 Flash through the workspace gateway credits.
 
@@ -92,7 +93,7 @@ BBC Burmese, The Irrawaddy, Myanmar Now, and DVB stay off because the desk does 
 
 ## Editing a draft
 
-The Telegram message has Approve, Reject, and Publish. To rewrite it, reply to that message. Put the new headline on the first line, leave one blank line, then write the body. A reply that is only a body replaces the body and keeps the headline. Publish sends the draft to the Facebook Page. A missing Page leaves the story unposted.
+The Telegram message has Approve, Reject, and Publish. To rewrite it, reply to that message. Put the new headline on the first line, leave one blank line, then write the body. A reply that is only a body replaces the body and keeps the headline. A tap or a reply in one desk chat updates the same draft in every desk chat. Publish sends the draft to the Facebook Page. `facebookPosting` is `on`. The Facebook Graph account was replaced on 22 Dec 2026, and n8n confirmed that login is the Page. If Publish fails, the Telegram message shows the post error and the draft stays waiting so Publish can be tapped again.
 
 ## Photo cleanup
 
