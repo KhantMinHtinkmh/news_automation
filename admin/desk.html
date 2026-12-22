@@ -161,12 +161,27 @@
       border-radius: 18px;
       padding: 14px;
       margin-bottom: 10px;
-      cursor: pointer;
       box-shadow: none;
       color: var(--ink);
     }
     .story.active { border-color: var(--accent); background: var(--accent-soft); }
-    .story h3 { font-size: 18px; margin-bottom: 6px; line-height: 1.35; }
+    .story-open {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      color: inherit;
+      cursor: pointer;
+    }
+    .story h3 { font-size: 18px; margin: 0 0 6px; line-height: 1.35; }
+    .story-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .story-actions .btn { padding: 8px 12px; font-size: 13px; }
     .meta { color: var(--muted); font-size: 13px; }
     .my { font-family: "Noto Sans Myanmar", Outfit, sans-serif; }
     .editor-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
@@ -263,6 +278,7 @@
           <div class="pill" id="connectPill">Page ready</div>
           <div class="pill" id="updatedPill">Updated just now</div>
           <button class="btn btn-ghost" id="modeBtn">Switch mode</button>
+          <button class="btn btn-accent" id="publishAllBtn">Publish all</button>
           <button class="btn btn-ghost" id="thinkBtn">Run think tank</button>
         </div>
       </div>
@@ -283,7 +299,7 @@
         <section class="panel" id="queue"><div class="boot">Opening the desk...</div></section>
         <section class="editor" id="editor"></section>
       </div>
-      <div class="hint">Click a post to review it. Publish and Reject stay at the bottom. J/K move between posts.</div>
+      <div class="hint">Click a title to review the post. Publish, Reject, and Edit sit beside each title. Publish all posts every waiting draft on this page. J/K move between posts.</div>
     </main>
   </div>
 
@@ -401,12 +417,19 @@
         queue.innerHTML = '<div class="empty">' + (state.view === "history" ? "No history on this page yet." : "No drafts waiting on this page.") + "</div>";
         return;
       }
+      const publishDisabled = pageConnected() ? "" : " disabled";
       queue.innerHTML = items.map(function (story) {
         const active = state.selected && state.selected.id === story.id ? " active" : "";
         const status = state.view === "history" ? " · " + escapeHtml(story.status || "") : "";
-        return '<button class="story' + active + '" data-id="' + story.id + '"><div class="meta">' +
+        const actions = state.view === "history" ? "" :
+          '<div class="story-actions">' +
+          '<button class="btn btn-accent" data-publish="' + story.id + '"' + publishDisabled + ">Publish</button>" +
+          '<button class="btn btn-danger" data-reject="' + story.id + '">Reject</button>' +
+          '<button class="btn btn-ghost" data-edit="' + story.id + '">Edit</button>' +
+          "</div>";
+        return '<div class="story' + active + '"><button class="story-open" data-id="' + story.id + '"><div class="meta">' +
           escapeHtml(story.lane || "news") + " · " + escapeHtml(story.source || "") + status + '</div><h3 class="my">' +
-          escapeHtml(story.headline_my || story.title || "Untitled") + "</h3></button>";
+          escapeHtml(story.headline_my || story.title || "Untitled") + "</h3></button>" + actions + "</div>";
       }).join("");
     }
 
@@ -513,6 +536,10 @@
       document.getElementById("thinkBtn").textContent = thinkBusy() ? "Think tank running..." : "Run think tank";
       document.getElementById("thinkBtn").disabled = thinkBusy();
       document.getElementById("bulkBtn").style.display = state.page === "page1" && state.view === "queue" ? "" : "none";
+      const waitingHere = state.stories.filter(function (story) { return pageOf(story) === state.page; }).length;
+      document.getElementById("publishAllBtn").style.display = state.view === "queue" ? "" : "none";
+      document.getElementById("publishAllBtn").disabled = state.busy || !pageConnected() || waitingHere === 0;
+      document.getElementById("publishAllBtn").textContent = waitingHere ? "Publish all (" + waitingHere + ")" : "Publish all";
       document.getElementById("page2ConnectBox").style.display = state.page === "page2" ? "grid" : "none";
       if (document.activeElement !== document.getElementById("page1Name")) {
         document.getElementById("page1Name").value = pageName("page1");
@@ -559,13 +586,57 @@
       return escapeHtml(value).replace(/"/g, "&quot;");
     }
 
-    function selectStory(id) {
+    function selectStory(id, editing) {
       if (!confirmLeave()) return;
       const pool = state.view === "history" ? state.history : state.stories;
       state.selected = pool.find(function (story) { return String(story.id) === String(id); }) || null;
-      state.editing = false;
+      state.editing = Boolean(editing) && state.view !== "history";
       markClean();
       renderDesk();
+    }
+
+    function findStory(id) {
+      return state.stories.find(function (story) { return String(story.id) === String(id); }) || null;
+    }
+
+    function dropWaiting(story) {
+      state.stories = state.stories.filter(function (row) { return row.id !== story.id; });
+      if (state.selected && state.selected.id === story.id) {
+        state.selected = null;
+        state.editing = false;
+        markClean();
+      }
+      if (state.desk) {
+        if (pageOf(story) === "page2") state.desk.page2Waiting = Math.max(0, (state.desk.page2Waiting || 1) - 1);
+        else state.desk.page1Waiting = Math.max(0, (state.desk.page1Waiting || 1) - 1);
+      }
+    }
+
+    async function rejectStory(story) {
+      if (!confirm("Reject this draft?")) return false;
+      await api("reject", { id: story.id });
+      state.history.unshift(Object.assign({}, story, { status: "rejected" }));
+      dropWaiting(story);
+      renderDesk();
+      return true;
+    }
+
+    async function publishStory(story) {
+      if (!pageConnected()) throw new Error(pageName(state.page) + " is not connected yet.");
+      if (!confirm("Publish this draft to " + pageName(state.page) + "?")) return false;
+      if (state.selected && state.selected.id === story.id && state.dirty) {
+        const values = currentEditorValues();
+        await api("edit", Object.assign({ id: story.id }, values));
+        story.headline_my = values.headline_my;
+        story.body_my = values.body_my;
+        story.facebook_my = values.facebook_my;
+        markClean();
+      }
+      await api("publish", { id: story.id });
+      state.history.unshift(Object.assign({}, story, { status: "published" }));
+      dropWaiting(story);
+      renderDesk();
+      return true;
     }
 
     function moveSelection(step) {
@@ -609,10 +680,37 @@
       renderQueue();
     });
 
-    document.getElementById("queue").addEventListener("click", function (event) {
-      const btn = event.target.closest("[data-id]");
-      if (!btn) return;
-      selectStory(btn.dataset.id);
+    document.getElementById("queue").addEventListener("click", async function (event) {
+      const publishBtn = event.target.closest("[data-publish]");
+      const rejectBtn = event.target.closest("[data-reject]");
+      const editBtn = event.target.closest("[data-edit]");
+      const openBtn = event.target.closest("[data-id]");
+      if (state.busy) return;
+      try {
+        if (publishBtn) {
+          const story = findStory(publishBtn.dataset.publish);
+          if (!story) return;
+          state.busy = true;
+          await publishStory(story);
+          return;
+        }
+        if (rejectBtn) {
+          const story = findStory(rejectBtn.dataset.reject);
+          if (!story) return;
+          state.busy = true;
+          await rejectStory(story);
+          return;
+        }
+        if (editBtn) {
+          selectStory(editBtn.dataset.edit, true);
+          return;
+        }
+        if (openBtn) selectStory(openBtn.dataset.id);
+      } catch (error) {
+        alert(error.message);
+      } finally {
+        state.busy = false;
+      }
     });
 
     document.getElementById("editor").addEventListener("input", function (event) {
@@ -655,33 +753,12 @@
           if (savedNote) savedNote.textContent = "Edit saved.";
         }
         if (event.target.id === "rejectBtn") {
-          if (!confirm("Reject this draft?")) return;
           state.busy = true;
-          await api("reject", { id: story.id });
-          state.stories = state.stories.filter(function (row) { return row.id !== story.id; });
-          state.history.unshift(Object.assign({}, story, { status: "rejected" }));
-          state.selected = null;
-          state.editing = false;
-          markClean();
-          if (state.desk) {
-            if (state.page === "page2") state.desk.page2Waiting = Math.max(0, (state.desk.page2Waiting || 1) - 1);
-            else state.desk.page1Waiting = Math.max(0, (state.desk.page1Waiting || 1) - 1);
-          }
-          renderDesk();
+          await rejectStory(story);
         }
         if (event.target.id === "publishBtn") {
-          if (!pageConnected()) throw new Error(pageName(state.page) + " is not connected yet.");
-          if (!confirm("Publish this draft to " + pageName(state.page) + "?")) return;
           state.busy = true;
-          const values = currentEditorValues();
-          if (state.dirty) await api("edit", Object.assign({ id: story.id }, values));
-          await api("publish", { id: story.id });
-          state.stories = state.stories.filter(function (row) { return row.id !== story.id; });
-          state.history.unshift(Object.assign({}, story, values, { status: "published" }));
-          state.selected = null;
-          state.editing = false;
-          markClean();
-          renderDesk();
+          await publishStory(story);
         }
       } catch (error) {
         if (note) note.textContent = error.message;
@@ -751,6 +828,42 @@
         this.disabled = false;
         this.textContent = "Run think tank";
       }
+    });
+
+    document.getElementById("publishAllBtn").addEventListener("click", async function () {
+      const waiting = state.stories.filter(function (story) { return pageOf(story) === state.page; });
+      if (!waiting.length) return;
+      if (!pageConnected()) {
+        alert(pageName(state.page) + " is not connected yet.");
+        return;
+      }
+      if (!confirm("Publish all " + waiting.length + " waiting drafts to " + pageName(state.page) + "?")) return;
+      state.busy = true;
+      this.disabled = true;
+      let published = 0;
+      const failed = [];
+      for (let i = 0; i < waiting.length; i += 1) {
+        const story = waiting[i];
+        try {
+          if (state.selected && state.selected.id === story.id && state.dirty) {
+            const values = currentEditorValues();
+            await api("edit", Object.assign({ id: story.id }, values));
+            story.headline_my = values.headline_my;
+            story.body_my = values.body_my;
+            story.facebook_my = values.facebook_my;
+            markClean();
+          }
+          await api("publish", { id: story.id });
+          state.history.unshift(Object.assign({}, story, { status: "published" }));
+          dropWaiting(story);
+          published += 1;
+        } catch (error) {
+          failed.push((story.headline_my || story.title || "Untitled") + ": " + error.message);
+        }
+      }
+      state.busy = false;
+      renderDesk();
+      alert(published + " published" + (failed.length ? ". " + failed.length + " failed.\n" + failed.join("\n") : "."));
     });
 
     document.getElementById("bulkBtn").addEventListener("click", async function () {
