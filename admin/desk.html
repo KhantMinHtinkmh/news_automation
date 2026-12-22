@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>News Desk</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Outfit:wght@400;500;600&family=Noto+Sans+Myanmar:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f3efe6;
+      --paper: #fffdf8;
+      --ink: #1b1814;
+      --muted: #6d655b;
+      --line: #e6ddd0;
+      --accent: #0f6e56;
+      --accent-soft: #e7f4ef;
+      --warn: #9a3412;
+      --danger: #9f1239;
+      --shadow: 0 20px 50px rgba(48, 38, 24, 0.08);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      font-family: Outfit, "Noto Sans Myanmar", sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(15, 110, 86, 0.1), transparent 30%),
+        radial-gradient(circle at 90% 10%, rgba(154, 52, 18, 0.06), transparent 24%),
+        var(--bg);
+      color: var(--ink);
+    }
+    button, input, textarea { font: inherit; }
+    .login-wrap {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    .login-card, .panel, .story, .editor {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+    }
+    .login-card {
+      width: min(440px, 100%);
+      padding: 40px 34px;
+      border-radius: 28px;
+    }
+    .eyebrow {
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    h1, h2, h3 { font-family: Fraunces, serif; margin: 0; }
+    h1 { font-size: 44px; line-height: 1; margin-top: 10px; }
+    .lede { color: var(--muted); margin: 12px 0 28px; line-height: 1.5; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+    input, textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 14px;
+      padding: 12px 14px;
+      color: var(--ink);
+    }
+    textarea { min-height: 150px; resize: vertical; line-height: 1.55; }
+    .btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 11px 16px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn:disabled { opacity: 0.55; cursor: wait; }
+    .btn-primary { background: var(--ink); color: white; }
+    .btn-accent { background: var(--accent); color: white; }
+    .btn-ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+    .btn-danger { background: #fff1f2; color: var(--danger); }
+    .error { color: var(--danger); min-height: 20px; margin-top: 12px; font-size: 14px; }
+    .app { display: none; min-height: 100vh; }
+    .app.show { display: grid; grid-template-columns: 250px 1fr; }
+    .side {
+      padding: 28px 20px;
+      border-right: 1px solid var(--line);
+      background: rgba(255,253,248,0.78);
+    }
+    .brand { margin-bottom: 28px; }
+    .brand h2 { font-size: 30px; }
+    .nav-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    .nav-btn.active { background: var(--accent-soft); }
+    .nav-btn strong { display: block; }
+    .nav-btn span { color: var(--muted); font-size: 13px; }
+    .main { padding: 24px; }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .pill {
+      border-radius: 999px;
+      padding: 8px 12px;
+      background: white;
+      border: 1px solid var(--line);
+      font-size: 13px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(280px, 380px) 1fr;
+      gap: 18px;
+      min-height: calc(100vh - 120px);
+    }
+    .panel, .editor { border-radius: 24px; padding: 16px; }
+    .story {
+      width: 100%;
+      text-align: left;
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      box-shadow: none;
+    }
+    .story.active { border-color: var(--accent); background: var(--accent-soft); }
+    .story h3 { font-size: 18px; margin-bottom: 6px; line-height: 1.35; }
+    .meta { color: var(--muted); font-size: 13px; }
+    .my { font-family: "Noto Sans Myanmar", Outfit, sans-serif; }
+    .editor-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .fields { display: grid; gap: 14px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+    .empty { color: var(--muted); padding: 28px 8px; line-height: 1.5; }
+    .status-note { margin-top: 12px; color: var(--muted); font-size: 14px; }
+    .status-note a { color: var(--accent); }
+    .photo {
+      width: 100%;
+      max-height: 220px;
+      object-fit: cover;
+      border-radius: 16px;
+      margin-bottom: 14px;
+      background: #efe8dc;
+    }
+    .busy { color: var(--muted); font-size: 13px; }
+    @media (max-width: 900px) {
+      .app.show, .layout { grid-template-columns: 1fr; }
+      .side { border-right: 0; border-bottom: 1px solid var(--line); }
+      .topbar { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <div class="login-wrap" id="loginView">
+    <form class="login-card" id="loginForm">
+      <div class="eyebrow">Private desk</div>
+      <h1>News Desk</h1>
+      <p class="lede">Review, edit, and publish Page 1 and Page 2 from one quiet desk.</p>
+      <label for="password">Admin password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <div style="margin-top:18px">
+        <button class="btn btn-primary" type="submit" id="loginBtn">Open desk</button>
+      </div>
+      <div class="error" id="loginError"></div>
+    </form>
+  </div>
+
+  <div class="app" id="appView">
+    <aside class="side">
+      <div class="brand">
+        <div class="eyebrow">Admin</div>
+        <h2>News Desk</h2>
+      </div>
+      <button class="nav-btn active" data-page="page1">
+        <strong>Page 1</strong>
+        <span id="page1Count">General news</span>
+      </button>
+      <button class="nav-btn" data-page="page2">
+        <strong>Page 2</strong>
+        <span id="page2Count">Tech, economy, books, health</span>
+      </button>
+    </aside>
+    <main class="main">
+      <div class="topbar">
+        <div>
+          <div class="eyebrow" id="pageEyebrow">Page 1</div>
+          <h2 id="pageTitle">Waiting drafts</h2>
+        </div>
+        <div class="pills">
+          <div class="pill" id="modePill">Check mode</div>
+          <div class="pill" id="connectPill">Page ready</div>
+          <button class="btn btn-ghost" id="modeBtn">Switch mode</button>
+          <button class="btn btn-ghost" id="thinkBtn">Run think tank</button>
+          <button class="btn btn-ghost" id="logoutBtn">Log out</button>
+        </div>
+      </div>
+      <div class="layout">
+        <section class="panel" id="queue"></section>
+        <section class="editor" id="editor">
+          <div class="empty">Choose a draft to edit, reject, or publish.</div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const API = location.pathname.replace(/\/$/, "") + "/api";
+    function readStoredPassword() {
+      try { return sessionStorage.getItem("deskPassword") || ""; } catch (error) { return ""; }
+    }
+    function storePassword(value) {
+      try { sessionStorage.setItem("deskPassword", value); } catch (error) {}
+    }
+    function clearStoredPassword() {
+      try { sessionStorage.removeItem("deskPassword"); } catch (error) {}
+    }
+    const state = { password: readStoredPassword(), page: "page1", stories: [], selected: null, desk: null, busy: false };
+
+    const loginView = document.getElementById("loginView");
+    const appView = document.getElementById("appView");
+    const loginError = document.getElementById("loginError");
+
+    async function api(action, extra) {
+      const res = await fetch(API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign({ action: action, password: state.password }, extra || {}))
+      });
+      let data = {};
+      try { data = await res.json(); } catch (error) { throw new Error("The desk did not return a readable reply."); }
+      if (!res.ok || data.ok === false) throw new Error(data.error || "Request failed");
+      return data;
+    }
+
+    function showApp() {
+      loginView.style.display = "none";
+      appView.classList.add("show");
+    }
+
+    function pageStories() {
+      return state.stories.filter(function (story) {
+        const page = story.page === "page2" ? "page2" : "page1";
+        return page === state.page && story.status === "pending_review";
+      });
+    }
+
+    function pageConnected() {
+      const desk = state.desk || {};
+      return state.page === "page2" ? Boolean(desk.page2Connected) : Boolean(desk.page1Connected);
+    }
+
+    function renderQueue() {
+      const queue = document.getElementById("queue");
+      const items = pageStories();
+      if (!items.length) {
+        queue.innerHTML = '<div class="empty">No drafts waiting on this page.</div>';
+        return;
+      }
+      queue.innerHTML = items.map(function (story) {
+        const active = state.selected && state.selected.id === story.id ? " active" : "";
+        return '<button class="story' + active + '" data-id="' + story.id + '"><div class="meta">' +
+          escapeHtml(story.lane || "news") + " · " + escapeHtml(story.source || "") + '</div><h3 class="my">' +
+          escapeHtml(story.headline_my || story.title || "Untitled") + "</h3></button>";
+      }).join("");
+    }
+
+    function renderEditor() {
+      const editor = document.getElementById("editor");
+      const story = state.selected;
+      if (!story) {
+        editor.innerHTML = '<div class="empty">Choose a draft to edit, reject, or publish.</div>';
+        return;
+      }
+      const photo = story.image_url && String(story.image_url).indexOf("http") === 0
+        ? '<img class="photo" src="' + escapeAttr(story.image_url) + '" alt="">'
+        : "";
+      const sourceLink = story.url
+        ? '<a href="' + escapeAttr(story.url) + '" target="_blank" rel="noreferrer">Open source</a>'
+        : "";
+      const publishDisabled = pageConnected() ? "" : " disabled";
+      editor.innerHTML =
+        photo +
+        '<div class="editor-head"><div><div class="eyebrow">' + (story.page === "page2" ? "Page 2" : "Page 1") +
+        " · " + escapeHtml(story.lane || "news") + '</div><h2 class="my">' + escapeHtml(story.headline_my || "") +
+        '</h2></div><div class="meta">' + escapeHtml(story.source || "") + "</div></div>" +
+        '<div class="fields">' +
+        '<div><label>Headline</label><input id="headline" class="my" value="' + escapeAttr(story.headline_my || "") + '"></div>' +
+        '<div><label>Body</label><textarea id="body" class="my">' + escapeHtml(story.body_my || "") + "</textarea></div>" +
+        '<div><label>Facebook caption</label><textarea id="facebook">' + escapeHtml(story.facebook_my || "") + "</textarea></div>" +
+        "</div>" +
+        '<div class="actions">' +
+        '<button class="btn btn-ghost" id="saveBtn">Save edit</button>' +
+        '<button class="btn btn-accent" id="publishBtn"' + publishDisabled + ">Publish</button>" +
+        '<button class="btn btn-danger" id="rejectBtn">Reject</button>' +
+        "</div>" +
+        '<div class="status-note" id="editorNote">' + escapeHtml(story.error || "") + (story.error && sourceLink ? " · " : "") + sourceLink + "</div>";
+    }
+
+    function renderDesk() {
+      const desk = state.desk || {};
+      document.getElementById("page1Count").textContent = (desk.page1Waiting || 0) + " waiting";
+      document.getElementById("page2Count").textContent = (desk.page2Waiting || 0) + " waiting";
+      document.getElementById("pageEyebrow").textContent = state.page === "page2" ? "Page 2" : "Page 1";
+      document.getElementById("pageTitle").textContent = state.page === "page2" ? "Tech, economy, books, health, parenting" : "General news";
+      document.getElementById("modePill").textContent = desk.publishMode === "auto" ? "Auto mode" : "Check mode";
+      document.getElementById("connectPill").textContent = pageConnected() ? "Facebook connected" : "Facebook not connected";
+      document.querySelectorAll(".nav-btn").forEach(function (btn) {
+        btn.classList.toggle("active", btn.dataset.page === state.page);
+      });
+      renderQueue();
+      renderEditor();
+    }
+
+    async function refresh() {
+      const data = await api("desk");
+      state.desk = data.desk;
+      state.stories = data.stories || [];
+      if (state.selected) {
+        state.selected = state.stories.find(function (story) { return story.id === state.selected.id; }) || null;
+      }
+      renderDesk();
+    }
+
+    function escapeHtml(value) {
+      return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function escapeAttr(value) {
+      return escapeHtml(value).replace(/"/g, "&quot;");
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async function (event) {
+      event.preventDefault();
+      loginError.textContent = "";
+      const loginBtn = document.getElementById("loginBtn");
+      loginBtn.disabled = true;
+      state.password = document.getElementById("password").value;
+      try {
+        await api("login");
+        storePassword(state.password);
+        showApp();
+        await refresh();
+      } catch (error) {
+        loginError.textContent = error.message;
+      }
+      loginBtn.disabled = false;
+    });
+
+    document.querySelectorAll(".nav-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.page = btn.dataset.page;
+        state.selected = null;
+        renderDesk();
+      });
+    });
+
+    document.getElementById("queue").addEventListener("click", function (event) {
+      const btn = event.target.closest("[data-id]");
+      if (!btn) return;
+      state.selected = state.stories.find(function (story) { return String(story.id) === btn.dataset.id; }) || null;
+      renderDesk();
+    });
+
+    document.getElementById("editor").addEventListener("click", async function (event) {
+      const story = state.selected;
+      if (!story || state.busy) return;
+      const note = document.getElementById("editorNote");
+      try {
+        if (event.target.id === "saveBtn") {
+          state.busy = true;
+          await api("edit", {
+            id: story.id,
+            headline_my: document.getElementById("headline").value,
+            body_my: document.getElementById("body").value,
+            facebook_my: document.getElementById("facebook").value
+          });
+          await refresh();
+        }
+        if (event.target.id === "rejectBtn") {
+          if (!confirm("Reject this draft?")) return;
+          state.busy = true;
+          await api("reject", { id: story.id });
+          state.selected = null;
+          await refresh();
+        }
+        if (event.target.id === "publishBtn") {
+          if (!pageConnected()) throw new Error((state.page === "page2" ? "Page 2" : "Page 1") + " is not connected yet.");
+          if (!confirm("Publish this draft to " + (state.page === "page2" ? "Page 2" : "Page 1") + "?")) return;
+          state.busy = true;
+          await api("edit", {
+            id: story.id,
+            headline_my: document.getElementById("headline").value,
+            body_my: document.getElementById("body").value,
+            facebook_my: document.getElementById("facebook").value
+          });
+          await api("publish", { id: story.id });
+          state.selected = null;
+          await refresh();
+        }
+      } catch (error) {
+        if (note) note.textContent = error.message;
+      }
+      state.busy = false;
+    });
+
+    document.getElementById("modeBtn").addEventListener("click", async function () {
+      const next = state.desk && state.desk.publishMode === "auto" ? "check" : "auto";
+      this.disabled = true;
+      try {
+        await api("mode", { mode: next });
+        await refresh();
+      } catch (error) {
+        alert(error.message);
+      }
+      this.disabled = false;
+    });
+
+    document.getElementById("thinkBtn").addEventListener("click", async function () {
+      this.disabled = true;
+      this.textContent = "Running...";
+      try {
+        await api("think");
+        await refresh();
+      } catch (error) {
+        alert(error.message);
+      }
+      this.disabled = false;
+      this.textContent = "Run think tank";
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", function () {
+      clearStoredPassword();
+      location.reload();
+    });
+
+    if (state.password) {
+      api("login").then(function () {
+        showApp();
+        return refresh();
+      }).catch(function () {
+        clearStoredPassword();
+      });
+    }
+  </script>
+</body>
+</html>
