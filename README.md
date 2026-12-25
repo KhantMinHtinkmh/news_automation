@@ -109,3 +109,16 @@ A fresh token returns `{ "ok": true, "story_id": "..." }` and the row is marked 
 ## Files in this repo
 
 `workflows/` holds an earlier Google Sheets version of the same four workflows. The live desk does not import those files. `lib/news-desk.js` is the logic those files were built from. `npm test` checks it, and `npm run build` rewrites the JSON.
+
+## Phone app
+
+`android/` is a small Android app. It opens the live News Desk at `https://straut.app.n8n.cloud/webhook/news-desk`. The phone needs the internet. The desk, Facebook, and Telegram stay in n8n. If the connection drops, the app waits and opens the live desk again when the network returns.
+
+Build the install file with Android SDK 34 and Java 17 or newer:
+
+```bash
+cd android
+./gradlew assembleDebug
+```
+
+The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. Install it on the phone and allow that install. Open News Desk. It loads the same live page as the browser.

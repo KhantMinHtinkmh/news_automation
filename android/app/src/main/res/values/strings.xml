@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">News Desk</string>
+    <string name="offline_title">No connection</string>
+    <string name="offline_body">The News Desk needs the internet. The phone will open the live desk again when the connection returns.</string>
+    <string name="retry">Try again</string>
+</resources>
