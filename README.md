@@ -121,4 +121,4 @@ cd android
 ./gradlew assembleDebug
 ```
 
-The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. Install it on the phone and allow that install. Open News Desk. It loads the same live page as the browser.
+The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. The phone app is named News Desk and uses the gray glass news icon. Install it on the phone and allow that install. Open News Desk. It loads the same live page as the browser.
