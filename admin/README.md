@@ -1,6 +1,6 @@
 # News Desk admin
 
-Web desk for Page 1 and Page 2. It is served from n8n and uses the existing News Desk tables. Telegram stays in place.
+Web desk for Page 1 and Page 2. It is served from n8n and uses the existing News Desk tables. New drafts stay on this desk and are not sent to Telegram.
 
 Live page: https://khantmh.app.n8n.cloud/webhook/news-desk
 
